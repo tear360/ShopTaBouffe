@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0b0c11" />
+  <meta name="theme-color" content="#0b0c10" />
   <meta name="description" content="ShopTaBouffe — commandez chez vos commerçants locaux." />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -13,14 +13,20 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/app.css?v=17" />
+  <link rel="stylesheet" href="/app.css?v=18" />
 </head>
 <body>
   <div id="app">
-    <div class="boot"><div class="spinner"></div></div>
+    <div class="boot"><div class="spinner"></div><p>Chargement…</p></div>
   </div>
+  <noscript>
+    <div class="noscript">
+      <strong>JavaScript est nécessaire.</strong>
+      Activez JavaScript dans votre navigateur, puis rechargez cette page pour ouvrir ShopTaBouffe.
+    </div>
+  </noscript>
   <div id="toast" class="toast" hidden></div>
   <script src="/socket.io/socket.io.js"></script>
-  <script src="/app.js?v=17"></script>
+  <script src="/app.js?v=18"></script>
 </body>
 </html>

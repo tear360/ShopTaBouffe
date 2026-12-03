@@ -533,6 +533,17 @@ function viewLogin() {
 
   return `
   <div class="login-wrap">
+    <aside class="login-aside">
+      <div class="login-mark">${ICONS.bag}</div>
+      <h1>ShopTaBouffe</h1>
+      <p class="login-tagline">Commandez chez vos commerçants locaux, suivez votre commande et discutez avec le vendeur.</p>
+      <ul class="login-features">
+        <li>${ICONS.store}<span>Le catalogue de votre boutique, à jour en direct</span></li>
+        <li>${ICONS.receipt}<span>Le suivi de chaque commande, étape par étape</span></li>
+        <li>${ICONS.tag}<span>Les remises temporaires appliquées automatiquement</span></li>
+        <li>${ICONS.chat}<span>Une discussion directe avec le fournisseur</span></li>
+      </ul>
+    </aside>
     <div class="login-card">
       <div class="login-logo">${ICONS.bag}</div>
       <h1>ShopTaBouffe</h1>
@@ -620,20 +631,29 @@ function shell() {
   const n = state.user.name || '?';
   return `
   <header class="topbar">
-    <div class="brand" data-action="go" data-view="gallery">
-      <span class="logo">${ICONS.bag}</span> ShopTaBouffe
+    <div class="brand" data-action="go" data-view="gallery" role="link" tabindex="0" aria-label="Boutique">
+      <span class="logo">${ICONS.bag}</span>
+      <span class="brand-text">
+        <span class="brand-name">ShopTaBouffe</span>
+        <span class="brand-tag">Boutique locale</span>
+      </span>
     </div>
     <div class="spacer"></div>
+    <span class="role-chip">${isSupplier() ? 'Fournisseur' : 'Client'}</span>
     ${!isSupplier() ? `
-    <button class="icon-btn" data-action="go" data-view="cart" title="Panier">
+    <button class="icon-btn" data-action="go" data-view="cart" title="Panier" aria-label="Panier">
       ${ICONS.cart}${cartCount() ? `<span class="badge">${cartCount()}</span>` : ''}
     </button>` : ''}
-    <span class="avatar" data-action="go" data-view="profile" title="${h(n)}">
+    <span class="avatar" data-action="go" data-view="profile" title="${h(n)}" role="link" tabindex="0" aria-label="Profil de ${h(n)}">
       ${state.user.avatarUrl ? `<img src="${h(state.user.avatarUrl)}" alt="" />` : h(n.charAt(0).toUpperCase())}
     </span>
   </header>
-  <main>${mainView()}</main>
+  <main><div class="page">${mainView()}</div></main>
   <nav class="nav" aria-label="Navigation principale">
+    <div class="nav-brand" data-action="go" data-view="gallery" role="link" tabindex="0" aria-label="Boutique">
+      <span class="logo">${ICONS.bag}</span>
+      <span class="nm">ShopTaBouffe</span>
+    </div>
     ${items.map((it) => `
       <button data-action="go" data-view="${it.id}" class="${active === it.id ? 'active' : ''}"
               aria-current="${active === it.id ? 'page' : 'false'}">
@@ -681,28 +701,34 @@ function visibleProducts() {
 
 function productCard(p) {
   const line = state.cart.find((l) => l.productId === p.id);
-  const emoji = emojiFor(p.category);
+  const fallback = emojiFor(p.category);
   return `
-  <div class="card">
-    <div class="thumb">${p.imageUrl ? `<img src="${h(p.imageUrl)}" alt="${h(p.name)}" loading="lazy" />` : emoji}</div>
-    <div class="body">
-      <div class="row">
-        <span class="name">${h(p.name)}</span>
-        <span>${p.kind === 'formule' ? '<span class="tag formule">Formule</span> ' : ''}<span class="tag">${h(p.category)}</span></span>
+  <article class="card ${p.available ? '' : 'is-off'}">
+    <div class="thumb">
+      ${p.imageUrl ? `<img src="${h(p.imageUrl)}" alt="${h(p.name)}" loading="lazy" />` : `<span class="thumb-fallback">${fallback}</span>`}
+      <div class="thumb-tags">
+        ${p.discountPriceCents != null ? '<span class="tag promo">Remise</span>' : ''}
+        ${p.kind === 'formule' ? '<span class="tag formule">Formule</span>' : ''}
       </div>
-      <div class="desc">${h(p.description || '')}</div>
+    </div>
+    <div class="body">
+      <div class="card-top">
+        <h3 class="name">${h(p.name)}</h3>
+        <span class="tag">${h(p.category)}</span>
+      </div>
+      <p class="desc">${h(p.description || '')}</p>
       <div class="row">
         ${priceLabel(p)}
         ${!p.available ? `<span class="tag off">Indisponible</span>` : (isSupplier() ? '' : (line ? `
           <span class="qty-box">
-            <button data-action="cart-dec" data-id="${p.id}" aria-label="Retirer">−</button>
+            <button data-action="cart-dec" data-id="${p.id}" aria-label="Retirer un ${h(p.name)}">−</button>
             <span class="n">${line.qty}</span>
-            <button data-action="cart-inc" data-id="${p.id}" aria-label="Ajouter">+</button>
+            <button data-action="cart-inc" data-id="${p.id}" aria-label="Ajouter un ${h(p.name)}">+</button>
           </span>` : `
-          <button class="btn btn-sm" data-action="cart-add" data-id="${p.id}" ${p.available ? '' : 'disabled'}>Ajouter</button>`))}
+          <button class="btn btn-sm" data-action="cart-add" data-id="${p.id}" ${p.available ? '' : 'disabled'}>${ICONS.plus} Ajouter</button>`))}
       </div>
     </div>
-  </div>`;
+  </article>`;
 }
 
 function viewGallery() {
@@ -713,14 +739,17 @@ function viewGallery() {
     .filter((c) => used.has(c))
     .sort((a, b) => a.localeCompare(b, 'fr'));
   return `
-  <div class="view-title">Boutique <span class="count">${list.length} produit(s)</span>
-    <span style="flex:1"></span>
-    <button class="btn btn-ghost btn-sm" data-action="refresh"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> Rafraîchir</button>
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Boutique <span class="count">${list.length} produit(s)</span></div>
+      <p class="page-sub">Choisissez vos produits, ajoutez-les au panier et commandez en quelques instants.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="refresh">${ICONS.refresh} Rafraîchir</button>
   </div>
   <div class="toolbar">
     <div class="search">
-      <span class="mag"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></span>
-      <input id="search-input" placeholder="Rechercher un produit…" value="${h(state.search)}" />
+      <span class="mag">${ICONS.search}</span>
+      <input id="search-input" placeholder="Rechercher un produit…" value="${h(state.search)}" aria-label="Rechercher un produit" />
     </div>
   </div>
   <div class="chips">
@@ -790,9 +819,15 @@ function viewCart() {
     </div>`;
   }
   return `
-  <div class="view-title">Panier <span class="count">${cartCount()} article(s)</span></div>
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Panier <span class="count">${cartCount()} article(s)</span></div>
+      <p class="page-sub">Vérifiez les articles, puis renseignez l’adresse de livraison.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="go" data-view="gallery">${ICONS.back} Continuer mes achats</button>
+  </div>
   <div class="two-col">
-    <div>
+    <div class="cart-lines">
       ${state.cart.map((l) => `
         <div class="cart-line">
           <div class="thumb">${l.imageUrl ? `<img src="${h(l.imageUrl)}" alt="" />` : emojiFor(l.category)}</div>
@@ -801,11 +836,11 @@ function viewCart() {
             <div class="sub">${cartPriceLabel(l)} × ${l.qty} = <strong>${euro(l.priceCents * l.qty)}</strong></div>
           </div>
           <span class="qty-box">
-            <button data-action="cart-dec" data-id="${l.productId}">−</button>
+            <button data-action="cart-dec" data-id="${l.productId}" aria-label="Retirer un ${h(l.name)}">−</button>
             <span class="n">${l.qty}</span>
-            <button data-action="cart-inc" data-id="${l.productId}">+</button>
+            <button data-action="cart-inc" data-id="${l.productId}" aria-label="Ajouter un ${h(l.name)}">+</button>
           </span>
-          <button class="icon-btn" data-action="cart-del" data-id="${l.productId}" title="Supprimer"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+          <button class="icon-btn" data-action="cart-del" data-id="${l.productId}" title="Supprimer" aria-label="Supprimer ${h(l.name)}">${ICONS.trash}</button>
         </div>`).join('')}
     </div>
     <div class="panel">
@@ -852,7 +887,7 @@ function filterOrders(orders, f) {
 function orderCard(o) {
   const items = (o.items || []).map((i) => `${i.qty}× ${i.name}`).join(', ');
   return `
-  <div class="order-card" data-action="open-order" data-id="${o.id}">
+  <div class="order-card ${o.status}" data-action="open-order" data-id="${o.id}" role="link" tabindex="0" aria-label="Commande ${o.id}">
     <div class="head">
       <span class="num">Commande #${o.id}</span>
       <span class="status ${o.status}">${STATUS[o.status] || o.status}</span>
@@ -861,7 +896,7 @@ function orderCard(o) {
     <div class="items">${h(items)}</div>
     <div class="foot">
       <span class="price">${euro(o.totalCents)}</span>
-      <span class="btn btn-ghost btn-sm">Voir le détail <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></span>
+      <span class="btn btn-ghost btn-sm">Voir le détail ${ICONS.arrow}</span>
     </div>
   </div>`;
 }
@@ -869,9 +904,12 @@ function orderCard(o) {
 function viewOrders() {
   const list = filterOrders(state.orders, state.orderFilter);
   return `
-  <div class="view-title">Mes commandes <span class="count">${list.length} commande(s)</span>
-    <span style="flex:1"></span>
-    <button class="btn btn-ghost btn-sm" data-action="refresh"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> Rafraîchir</button>
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Mes commandes <span class="count">${list.length} commande(s)</span></div>
+      <p class="page-sub">Suivez vos commandes en cours et retrouvez votre historique.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="refresh">${ICONS.refresh} Rafraîchir</button>
   </div>
   <div class="chips">
     ${ORDER_FILTERS.map(([id, label]) => `
@@ -952,7 +990,7 @@ function viewChatList() {
       <div>Chat réservé aux comptes connectés via GitHub ou Google.</div>
       <p style="margin-top:16px">
         <a class="btn btn-sm" style="width:auto" href="/api/auth/start?provider=github&target=web">
-          ▶ Se connecter avec GitHub</a>
+          ${ICONS.chat} Se connecter avec GitHub</a>
       </p>
     </div>`;
   }
@@ -961,9 +999,12 @@ function viewChatList() {
   }
   const list = state.convs;
   return `
-  <div class="view-title">Chat <span class="count">${list.length} discussion(s)</span>
-    <span style="flex:1"></span>
-    <button class="btn btn-ghost btn-sm" data-action="refresh"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> Rafraîchir</button>
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Chat <span class="count">${list.length} discussion(s)</span></div>
+      <p class="page-sub">Échangez directement avec le fournisseur.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="refresh">${ICONS.refresh} Rafraîchir</button>
   </div>
   ${list.length === 0 ? `
     <div class="empty">
@@ -1306,14 +1347,16 @@ function viewProfile() {
   <div class="view-title">Profil</div>
   <div class="profile-head">
     ${avatarHtml(u)}
-    <div>
+    <div class="profile-id">
       <div class="nm">${h(u.name)}</div>
       <div class="sub">${h(PROVIDER_LABELS[u.provider] || u.provider)} · ${supplier ? 'Fournisseur' : 'Client'}</div>
     </div>
+    <span class="role-chip">${supplier ? 'Fournisseur' : 'Client'}</span>
   </div>
   ${state.error ? `<div class="error-box">${h(state.error)}</div>` : ''}
   ${state.notice ? `<div class="info-box">${h(state.notice)}</div>` : ''}
 
+  <div class="profile-grid">
   <div class="panel">
     <h3>Mon compte</h3>
     <div class="setting-row">
@@ -1391,7 +1434,7 @@ function viewProfile() {
       <a class="btn btn-ghost btn-sm" href="${ISSUES_URL}" target="_blank" rel="noreferrer">Ouvrir</a>
     </div>
     <div class="setting-row">
-      <span class="ic">ℹ</span>
+      <span class="ic">${ICONS.note}</span>
       <div class="info">
         <div class="t">Version</div>
         <div class="s">ShopTaBouffe 1.0.2 · Windows</div>
@@ -1404,6 +1447,7 @@ function viewProfile() {
       </div>
       <button class="btn btn-danger btn-sm" data-action="logout">Déconnexion</button>
     </div>
+  </div>
   </div>`;
 }
 
@@ -1472,7 +1516,7 @@ function viewAdmin() {
     content = `
       <div class="toolbar">
         <span style="flex:1"></span>
-        <button class="btn btn-sm" data-action="create-open">＋ Créer</button>
+        <button class="btn btn-sm" data-action="create-open">${ICONS.plus} Créer</button>
       </div>
       ${state.adminProducts.length === 0 ? `
         <div class="empty">
@@ -1512,6 +1556,7 @@ function viewAdmin() {
       </div>`;
   }
   const pending = state.adminOrders.filter((o) => o.status === 'pending').length;
+  const tabLabel = (ADMIN_TABS.find(([id]) => id === state.adminTab) || ADMIN_TABS[0])[1];
   const shopClosed = !!state.shopStatus.closed && !shopStatusExpired();
   const shopStatusText = shopClosed
     ? (state.shopStatus.reopensAt
@@ -1538,8 +1583,13 @@ function viewAdmin() {
     </div>
   </div>` : '';
   return `
-  <div class="view-title">Produits
-    ${pending ? `<span class="status pending">${pending} nouvelle(s)</span>` : ''}
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">${tabLabel}
+        ${pending ? `<span class="status pending">${pending} nouvelle(s)</span>` : ''}
+      </div>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="refresh">${ICONS.refresh} Rafraîchir</button>
   </div>
   ${shopCard}
   <div class="admin-tabs">
@@ -1817,10 +1867,14 @@ function viewFinances() {
   const today = new Date().toISOString().slice(0, 10);
 
   return `
-  <div class="view-title">Finances
-    <span class="count">${state.finSales.length} vente(s) affichée(s)</span>
-    <span style="flex:1"></span>
-    <button class="btn btn-ghost btn-sm" data-action="refresh"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg> Rafraîchir</button>
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Finances
+        <span class="count">${state.finSales.length} vente(s) affichée(s)</span>
+      </div>
+      <p class="page-sub">Revenus, coûts et dépenses sur la période sélectionnée.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="refresh">${ICONS.refresh} Rafraîchir</button>
   </div>
   <div class="toolbar">
     <div class="search" style="max-width:none;flex:1">
@@ -2695,6 +2749,15 @@ document.addEventListener('click', async (e) => {
       render();
     }
   }
+});
+
+/* Les éléments non natifs marqués role="link" restent activables au clavier. */
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const el = e.target.closest('[data-action][role="link"]');
+  if (!el) return;
+  e.preventDefault();
+  el.click();
 });
 
 document.addEventListener('input', async (e) => {
