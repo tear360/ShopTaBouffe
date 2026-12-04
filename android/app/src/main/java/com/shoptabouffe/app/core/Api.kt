@@ -3,7 +3,11 @@ package com.shoptabouffe.app.core
 import com.shoptabouffe.app.core.models.AccountInfo
 import com.shoptabouffe.app.core.models.AccountLinkBody
 import com.shoptabouffe.app.core.models.AccountPatch
+import com.shoptabouffe.app.core.models.AdminShareRequestsResponse
+import com.shoptabouffe.app.core.models.AdminShareholdersResponse
 import com.shoptabouffe.app.core.models.DeleteAccountBody
+import com.shoptabouffe.app.core.models.Dividend
+import com.shoptabouffe.app.core.models.DividendBody
 import com.shoptabouffe.app.core.models.ForgotPasswordBody
 import com.shoptabouffe.app.core.models.AuthResponse
 import com.shoptabouffe.app.core.models.CategoriesResponse
@@ -42,6 +46,14 @@ import com.shoptabouffe.app.core.models.RegisterBody
 import com.shoptabouffe.app.core.models.ResendEmailResponse
 import com.shoptabouffe.app.core.models.SalesResponse
 import com.shoptabouffe.app.core.models.SetDiscountBody
+import com.shoptabouffe.app.core.models.ShareApproveResponse
+import com.shoptabouffe.app.core.models.ShareConfig
+import com.shoptabouffe.app.core.models.ShareConfigBody
+import com.shoptabouffe.app.core.models.ShareEnterResponse
+import com.shoptabouffe.app.core.models.ShareRequestBody
+import com.shoptabouffe.app.core.models.ShareRequestResponse
+import com.shoptabouffe.app.core.models.ShareStats
+import com.shoptabouffe.app.core.models.SharesMe
 import com.shoptabouffe.app.core.models.ShopStatus
 import com.shoptabouffe.app.core.models.StatusBody
 import com.shoptabouffe.app.core.models.TwoFactorCodeBody
@@ -294,6 +306,54 @@ interface ShopTaBouffeApi {
 
     @DELETE("finances/expenses/{id}")
     suspend fun deleteExpense(@Path("id") id: Long)
+
+    // --- parts de l'entreprise / actionnaires ----------------------------
+    @GET("shares/config")
+    suspend fun shareConfig(): ShareConfig
+
+    @GET("shares/me")
+    suspend fun sharesMe(): SharesMe
+
+    @POST("shares/requests")
+    suspend fun createShareRequest(@Body body: ShareRequestBody): ShareRequestResponse
+
+    @DELETE("shares/requests/{id}")
+    suspend fun cancelShareRequest(@Path("id") id: Long)
+
+    /** Ouvre l'espace actionnaire avec le code personnel (lecture seule). */
+    @POST("shares/enter")
+    suspend fun enterShareholder(@Body body: CodeBody): ShareEnterResponse
+
+    /** Repasse en compte client. */
+    @POST("shares/leave")
+    suspend fun leaveShareholder(): User
+
+    @GET("shares/stats")
+    suspend fun shareStats(): ShareStats
+
+    @GET("shares/admin/requests")
+    suspend fun adminShareRequests(): AdminShareRequestsResponse
+
+    @POST("shares/admin/requests/{id}/approve")
+    suspend fun approveShareRequest(@Path("id") id: Long): ShareApproveResponse
+
+    @POST("shares/admin/requests/{id}/reject")
+    suspend fun rejectShareRequest(@Path("id") id: Long): ShareApproveResponse
+
+    @GET("shares/admin/shareholders")
+    suspend fun adminShareholders(): AdminShareholdersResponse
+
+    @POST("shares/admin/shareholders/{id}/dividends")
+    suspend fun createDividend(@Path("id") id: Long, @Body body: DividendBody): Dividend
+
+    @DELETE("shares/admin/dividends/{id}")
+    suspend fun deleteDividend(@Path("id") id: Long)
+
+    @PATCH("shares/admin/config")
+    suspend fun updateShareConfig(@Body body: ShareConfigBody): ShareConfig
+
+    @GET("shares/admin/stats")
+    suspend fun adminShareStats(): ShareStats
 }
 
 object Api {

@@ -103,6 +103,10 @@ const state = {
   // finances
   fin: null, finSales: [], finProducts: [], expenses: [],
   finFrom: '', finTo: '',
+  // parts de l'entreprise / actionnaires
+  parts: null, partsStats: null,
+  adminShares: null, adminShareRequests: [],
+  shareAmount: '', shareNote: '',
   // divers
   loading: false, error: null, notice: null,
   loginError: null, loginNotice: null, loginName: '', loggingIn: false,
@@ -334,7 +338,7 @@ function formatShopCountdown(ms) {
 
 function shopBlocksView() {
   if (!state.shopStatus.closed || shopStatusExpired()) return false;
-  if (state.view === 'profile') return false;
+  if (state.view === 'profile' || state.view === 'parts' || state.view === 'sharesAdmin') return false;
   return !(isSupplier() && (state.view === 'admin' || state.view === 'finances'));
 }
 
@@ -606,18 +610,33 @@ function viewUpgradeModal() {
 function cartCount() { return state.cart.reduce((n, l) => n + l.qty, 0); }
 
 function isSupplier() { return state.user && state.user.role === 'supplier'; }
+function isShareholder() { return state.user && state.user.role === 'shareholder'; }
 function chatAllowed() { return state.user != null; }
 
+function roleLabel() {
+  if (isSupplier()) return 'Fournisseur';
+  if (isShareholder()) return 'Actionnaire';
+  return 'Client';
+}
+
 function navItems() {
+  if (isShareholder()) {
+    return [
+      { id: 'parts', label: 'Mes parts', icon: ICONS.chart },
+      { id: 'profile', label: 'Profil', icon: ICONS.person },
+    ];
+  }
   const items = [
     { id: 'gallery', label: 'Boutique', icon: ICONS.store },
   ];
   if (isSupplier()) {
     items.push({ id: 'admin', label: 'Produits', icon: ICONS.box });
     items.push({ id: 'finances', label: 'Finances', icon: ICONS.wallet });
+    items.push({ id: 'sharesAdmin', label: 'Actionnaires', icon: ICONS.chart });
   } else {
     items.push({ id: 'cart', label: 'Panier', icon: ICONS.cart, badge: cartCount() });
     items.push({ id: 'orders', label: 'Commandes', icon: ICONS.receipt });
+    items.push({ id: 'parts', label: 'Parts', icon: ICONS.chart });
   }
   items.push({ id: 'profile', label: 'Profil', icon: ICONS.person });
   return items;
@@ -631,7 +650,7 @@ function shell() {
   const n = state.user.name || '?';
   return `
   <header class="topbar">
-    <div class="brand" data-action="go" data-view="gallery" role="link" tabindex="0" aria-label="Boutique">
+    <div class="brand" data-action="go" data-view="${isShareholder() ? 'parts' : 'gallery'}" role="link" tabindex="0" aria-label="${isShareholder() ? 'Mes parts' : 'Boutique'}">
       <span class="logo">${ICONS.bag}</span>
       <span class="brand-text">
         <span class="brand-name">ShopTaBouffe</span>
@@ -639,8 +658,8 @@ function shell() {
       </span>
     </div>
     <div class="spacer"></div>
-    <span class="role-chip">${isSupplier() ? 'Fournisseur' : 'Client'}</span>
-    ${!isSupplier() ? `
+    <span class="role-chip">${roleLabel()}</span>
+    ${!isSupplier() && !isShareholder() ? `
     <button class="icon-btn" data-action="go" data-view="cart" title="Panier" aria-label="Panier">
       ${ICONS.cart}${cartCount() ? `<span class="badge">${cartCount()}</span>` : ''}
     </button>` : ''}
@@ -650,7 +669,7 @@ function shell() {
   </header>
   <main><div class="page">${mainView()}</div></main>
   <nav class="nav" aria-label="Navigation principale">
-    <div class="nav-brand" data-action="go" data-view="gallery" role="link" tabindex="0" aria-label="Boutique">
+    <div class="nav-brand" data-action="go" data-view="${isShareholder() ? 'parts' : 'gallery'}" role="link" tabindex="0" aria-label="${isShareholder() ? 'Mes parts' : 'Boutique'}">
       <span class="logo">${ICONS.bag}</span>
       <span class="nm">ShopTaBouffe</span>
     </div>
@@ -675,6 +694,8 @@ function mainView() {
     case 'profile': return viewProfile();
     case 'admin': return viewAdmin();
     case 'finances': return viewFinances();
+    case 'parts': return viewParts();
+    case 'sharesAdmin': return viewShareAdmin();
     default: return viewGallery();
   }
 }
@@ -1341,6 +1362,7 @@ function closeAccountModal() {
 function viewProfile() {
   const u = state.user;
   const supplier = isSupplier();
+  const holder = isShareholder();
   const notifNew = localStorage.getItem('stb_notif_new') !== '0';
   const notifMine = localStorage.getItem('stb_notif_mine') !== '0';
   return `
@@ -1349,9 +1371,9 @@ function viewProfile() {
     ${avatarHtml(u)}
     <div class="profile-id">
       <div class="nm">${h(u.name)}</div>
-      <div class="sub">${h(PROVIDER_LABELS[u.provider] || u.provider)} · ${supplier ? 'Fournisseur' : 'Client'}</div>
+      <div class="sub">${h(PROVIDER_LABELS[u.provider] || u.provider)} · ${roleLabel()}</div>
     </div>
-    <span class="role-chip">${supplier ? 'Fournisseur' : 'Client'}</span>
+    <span class="role-chip">${roleLabel()}</span>
   </div>
   ${state.error ? `<div class="error-box">${h(state.error)}</div>` : ''}
   ${state.notice ? `<div class="info-box">${h(state.notice)}</div>` : ''}
@@ -1369,6 +1391,28 @@ function viewProfile() {
     </div>
   </div>
 
+  <div class="panel">
+    <h3>${holder ? 'Mes parts' : 'Parts de l’entreprise'}</h3>
+    <div class="setting-row">
+      <span class="ic">${ICONS.chart}</span>
+      <div class="info">
+        <div class="t">${holder ? 'Espace actionnaire' : 'Devenir actionnaire'}</div>
+        <div class="s">${holder ? 'Consultez votre portefeuille, le capital et les bénéfices reçus.' : 'Achetez une part de ShopTaBouffe et suivez les statistiques de l’entreprise.'}</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" data-action="go" data-view="parts">${holder ? 'Ouvrir' : 'Découvrir'}</button>
+    </div>
+    ${holder ? `
+    <div class="setting-row">
+      <span class="ic"></span>
+      <div class="info">
+        <div class="t">Quitter le rôle actionnaire</div>
+        <div class="s">Revenir à un compte client classique.</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" data-action="shares-leave">Quitter</button>
+    </div>` : ''}
+  </div>
+
+  ${holder ? '' : `
   <div class="panel">
     <h3>Espace fournisseur</h3>
     ${supplier ? `
@@ -1395,7 +1439,7 @@ function viewProfile() {
         </div>
         <button class="btn" type="submit">Activer l’espace fournisseur</button>
       </form>`}
-  </div>
+  </div>`}
 
   <div class="panel">
     <h3>Notifications</h3>
@@ -1961,6 +2005,495 @@ function viewFinances() {
     </div>`}`;
 }
 
+/* ---------------- Parts de l'entreprise ---------------- */
+
+const SHARE_STATUS = { pending: 'En attente', approved: 'Validée', rejected: 'Refusée' };
+const MONTHS_SHORT = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+let chartSeq = 0;
+
+function monthLabel(ym) {
+  const [, m] = String(ym || '').split('-');
+  return MONTHS_SHORT[Number(m) - 1] || String(ym || '');
+}
+
+function pctLabel(ratio) {
+  const pct = Math.max(0, Number(ratio) || 0) * 100;
+  if (pct > 0 && pct < 0.01) return '< 0,01 %';
+  return pct.toFixed(pct >= 10 ? 0 : 2).replace('.', ',') + ' %';
+}
+
+/** Courbe d'évolution (SVG natif, aucune dépendance). */
+function areaChart(values, label) {
+  const w = 600, H = 180, pad = 10;
+  const list = (values || []).map((v) => Math.max(0, Number(v) || 0));
+  const max = Math.max(1, ...list);
+  const n = Math.max(1, list.length);
+  const step = n > 1 ? (w - pad * 2) / (n - 1) : 0;
+  const pts = list.map((v, i) => [pad + i * step, H - pad - (v / max) * (H - pad * 2)]);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  const lastX = (pad + (n - 1) * step).toFixed(1);
+  const area = `${line} L ${lastX} ${H - pad} L ${pad} ${H - pad} Z`;
+  const id = 'area' + (++chartSeq);
+  return `<svg class="chart chart-area" viewBox="0 0 ${w} ${H}" preserveAspectRatio="none" role="img" aria-label="${h(label || 'Évolution')}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ef6c33" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#ef6c33" stop-opacity="0"/>
+    </linearGradient></defs>
+    <path d="${area}" fill="url(#${id})"/>
+    <path d="${line}" fill="none" stroke="#ff9a4d" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+  </svg>`;
+}
+
+/** Histogramme vertical (SVG natif). */
+function barChart(items, opts) {
+  const o = opts || {};
+  const w = 600, H = 200, padX = 14, top = 14, base = H - 34;
+  const list = items || [];
+  const n = Math.max(1, list.length);
+  const gap = n > 1 ? 10 : 0;
+  const bw = (w - padX * 2 - gap * (n - 1)) / n;
+  const max = Math.max(1, ...list.map((d) => Number(d.value) || 0));
+  const id = 'bar' + (++chartSeq);
+  const bars = list.map((d, i) => {
+    const v = Number(d.value) || 0;
+    const bh = Math.max(3, (v / max) * (base - top));
+    const x = padX + i * (bw + gap);
+    const y = base - bh;
+    return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="url(#${id})"/>` +
+      `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 11}" text-anchor="middle" class="chart-txt">${h(d.label)}</text>`;
+  }).join('');
+  return `<svg class="chart chart-bars" viewBox="0 0 ${w} ${H}" role="img" aria-label="${h(o.label || 'Histogramme')}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff9a4d"/><stop offset="1" stop-color="#dd5a22"/>
+    </linearGradient></defs>${bars}</svg>`;
+}
+
+/** Barres horizontales (top produits). */
+function hBars(items, valueKey, labelKey, fmt) {
+  const list = items || [];
+  const max = Math.max(1, ...list.map((d) => Number(d[valueKey]) || 0));
+  return `<div class="hbars">${list.map((d) => {
+    const v = Number(d[valueKey]) || 0;
+    const pct = Math.max(3, Math.round((v / max) * 100));
+    return `<div class="hbar">
+      <span class="nm">${h(d[labelKey])}</span>
+      <span class="track" aria-hidden="true"><span class="fill" style="width:${pct}%"></span></span>
+      <span class="val">${fmt(v)}</span>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+/** Anneau de progression (capital). */
+function shareDonut(ratio, center, caption) {
+  const deg = Math.max(0, Math.min(1, Number(ratio) || 0)) * 360;
+  return `<div class="donut-wrap">
+    <div class="donut" style="background:conic-gradient(var(--orange-bright) ${deg.toFixed(1)}deg, var(--surface-3) 0)" role="img" aria-label="${h(caption)}">
+      <span class="donut-hole">${h(center)}</span>
+    </div>
+    <span class="donut-sub">${h(caption)}</span>
+  </div>`;
+}
+
+function shareKpis(stats, full) {
+  if (!stats) return '';
+  const c = stats.company || {};
+  const cfg = stats.config || {};
+  const cards = [
+    ['Valeur de l’entreprise', euro(c.companyValueCents), cfg.totalShares + ' part(s) au total'],
+    ['Capital levé', euro(c.capitalRaisedCents), cfg.soldShares + ' part(s) vendue(s)'],
+    ['Chiffre d’affaires', euro(c.revenueCents), (c.orders || 0) + ' commande(s) livrée(s)'],
+    ['Panier moyen', euro(c.avgOrderCents), (c.products || 0) + ' produit(s)'],
+  ];
+  if (full) {
+    const div = c.dividendsCents ? euro(c.dividendsCents) + ' de dividendes' : 'aucun dividende';
+    cards.push(['Dépenses', euro(c.expensesCents), div]);
+    cards.push(['Résultat net', euro(c.netCents), 'CA − dépenses']);
+  }
+  const html = cards.map((row, i) => {
+    const net = full && i === cards.length - 1 ? ' net' : '';
+    return '<div class="fin-card' + net + '">' +
+      '<div class="lbl">' + row[0] + '</div>' +
+      '<div class="val">' + row[1] + '</div>' +
+      '<div class="sub">' + row[2] + '</div>' +
+      '</div>';
+  }).join('');
+  return '<div class="fin-grid">' + html + '</div>';
+}
+
+function shareCharts(stats, full) {
+  if (!stats) return '';
+  const daily = stats.daily || [];
+  const monthly = (stats.monthly || []).map((m) => ({ label: monthLabel(m.month), value: m.revenueCents }));
+  const top = stats.topProducts || [];
+  const totalDaily = daily.reduce((n, d) => n + (Number(d.revenueCents) || 0), 0);
+  return `
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-head">
+        <h4>Chiffre d’affaires · 30 jours</h4>
+        <span class="chart-total">${euro(totalDaily)}</span>
+      </div>
+      ${areaChart(daily.map((d) => d.revenueCents), 'Chiffre d’affaires des 30 derniers jours')}
+      <div class="chart-foot"><span>${daily.length ? h(daily[0].date.slice(5)) : ''}</span><span>${daily.length ? h(daily[daily.length - 1].date.slice(5)) : ''}</span></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-head">
+        <h4>Commandes livrées · 6 mois</h4>
+        <span class="chart-total">${euro(monthly.reduce((n, m) => n + m.value, 0))}</span>
+      </div>
+      ${barChart(monthly, { label: 'Chiffre d’affaires mensuel' })}
+    </div>
+  </div>
+  ${top.length ? `
+  <div class="chart-card chart-wide">
+    <div class="chart-head"><h4>Meilleures ventes</h4><span class="chart-total">${full ? 'CA et marge' : 'CA'}</span></div>
+    ${hBars(top, 'revenueCents', 'name', (v) => euro(v))}
+  </div>` : ''}`;
+}
+
+function viewParts() {
+  if (isSupplier()) return viewShareAdmin();
+  const p = state.parts;
+  if (!p) {
+    return `<div class="view-title">Parts</div>
+      <div class="empty"><div class="big">${ICONS.chart}</div><div class="t">Chargement…</div></div>`;
+  }
+  if (isShareholder()) return viewShareholder(p, state.partsStats);
+
+  const cfg = p.config;
+  const sh = p.shareholder;
+  const pending = (p.requests || []).find((r) => r.status === 'pending');
+  const soldPct = cfg.totalShares ? cfg.soldShares / cfg.totalShares : 0;
+  const unit = (cfg.unitPriceCents / 100).toFixed(2);
+
+  const requestsHtml = (p.requests || []).length === 0 ? `
+    <div class="empty"><div class="big">${ICONS.chart}</div><div class="t">Aucune demande</div>
+    <div>Votre première demande de parts apparaîtra ici.</div></div>` : `
+    <div class="share-list">
+      ${p.requests.map((r) => `
+        <div class="share-row">
+          <div class="info">
+            <div class="nm">${r.shares} part(s) · ${euro(r.amountCents)}</div>
+            <div class="sub">Demandé le ${fmtDate(r.createdAt)}${r.note ? ' · ' + h(r.note) : ''}</div>
+          </div>
+          <span class="share-status ${r.status}">${SHARE_STATUS[r.status] || r.status}</span>
+          ${r.status === 'pending' ? `<button class="btn btn-ghost btn-sm" data-action="share-cancel" data-id="${r.id}">Annuler</button>` : ''}
+        </div>`).join('')}
+    </div>`;
+
+  return `
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Parts de ShopTaBouffe</div>
+      <p class="page-sub">Investissez dans l’entreprise, suivez sa valeur et recevez vos bénéfices.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="share-refresh">${ICONS.refresh} Rafraîchir</button>
+  </div>
+  ${state.error ? `<div class="error-box">${h(state.error)}</div>` : ''}
+
+  <div class="share-hero">
+    <div class="share-hero-main">
+      <span class="share-eyebrow">Entreprise ShopTaBouffe</span>
+      <h2>Devenez actionnaire</h2>
+      <p>Chaque part représente une fraction du capital. Choisissez librement votre montant : il est converti en parts selon la valeur fixée par l’entreprise.</p>
+      <div class="share-facts">
+        <span><strong>${euro(cfg.unitPriceCents)}</strong> la part</span>
+        <span><strong>${cfg.remainingShares}</strong> part(s) disponible(s)</span>
+        <span><strong>${euro(cfg.capitalRaisedCents)}</strong> déjà levés</span>
+      </div>
+    </div>
+    ${shareDonut(soldPct, `${Math.round(soldPct * 100)} %`, `${cfg.soldShares} / ${cfg.totalShares} parts vendues`)}
+  </div>
+
+  <div class="profile-grid">
+    <div class="panel">
+      <h3>Demander des parts</h3>
+      ${pending ? `
+        <div class="info-box">Votre demande de ${pending.shares} part(s) (${euro(pending.amountCents)}) est en attente de validation par le fournisseur.</div>` : `
+        <form id="share-form">
+          <div class="field">
+            <label for="share-amount">Montant à investir (€)</label>
+            <input id="share-amount" name="amount" type="number" min="${unit}" step="0.01" required placeholder="${unit}" />
+            <span class="field-hint" id="share-hint">1 part = ${euro(cfg.unitPriceCents)}. Le montant est arrondi au nombre entier de parts.</span>
+          </div>
+          <div class="field">
+            <label for="share-note">Message (facultatif)</label>
+            <input id="share-note" name="note" maxlength="200" placeholder="Ex. virement de janvier" />
+          </div>
+          <button class="btn" type="submit">Envoyer la demande</button>
+        </form>`}
+    </div>
+
+    <div class="panel">
+      <h3>Mon portefeuille</h3>
+      ${sh ? `
+        <div class="share-holding">
+          <div class="share-holding-row"><span>Parts détenues</span><strong>${sh.shares}</strong></div>
+          <div class="share-holding-row"><span>Part du capital</span><strong>${pctLabel(sh.percentage)}</strong></div>
+          <div class="share-holding-row"><span>Montant investi</span><strong>${euro(sh.investedCents)}</strong></div>
+        </div>
+        <div class="share-code">
+          <span class="lbl">Votre code actionnaire</span>
+          <code>${h(sh.code)}</code>
+        </div>
+        <button class="btn" type="button" data-action="shares-enter" data-code="${h(sh.code)}">Ouvrir mon espace actionnaire</button>` : `
+        <p class="share-muted">Vous n’avez pas encore de parts validées. Envoyez une demande : dès que le fournisseur confirme l’encaissement, votre portefeuille et votre code personnel apparaissent ici.</p>`}
+      <form id="share-enter-form" class="share-enter">
+        <div class="field">
+          <label for="share-code">J’ai déjà un code actionnaire</label>
+          <input id="share-code" name="code" maxlength="20" placeholder="Ex. AB12CD34EF" autocomplete="off" />
+        </div>
+        <button class="btn btn-ghost" type="submit">Ouvrir l’espace</button>
+      </form>
+    </div>
+  </div>
+
+  <h3 class="sec-title">Mes demandes</h3>
+  ${requestsHtml}`;
+}
+
+function viewShareholder(p, stats) {
+  const cfg = p.config;
+  const sh = p.shareholder;
+  if (!sh) {
+    return `<div class="view-title">Mes parts</div>
+      <div class="empty"><div class="big">${ICONS.chart}</div><div class="t">Portefeuille introuvable</div>
+      <div>Quittez l’espace actionnaire puis envoyez une nouvelle demande.</div>
+      <p style="margin-top:16px"><button class="btn btn-sm" data-action="shares-leave">Revenir au compte client</button></p></div>`;
+  }
+  const c = stats ? stats.company : {};
+  const dividends = p.dividends || [];
+  const totalDividends = dividends.reduce((n, d) => n + (Number(d.amountCents) || 0), 0);
+  return `
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Mes parts</div>
+      <p class="page-sub">Espace actionnaire en lecture seule — vous ne gérez pas la boutique.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="shares-leave">Quitter le rôle</button>
+  </div>
+  ${state.error ? `<div class="error-box">${h(state.error)}</div>` : ''}
+
+  <div class="share-hero share-hero-holder">
+    <div class="share-hero-main">
+      <span class="share-eyebrow">Portefeuille personnel</span>
+      <h2>${sh.shares} part(s) de ShopTaBouffe</h2>
+      <p>Vous détenez ${pctLabel(sh.percentage)} du capital de l’entreprise.</p>
+      <div class="share-facts">
+        <span><strong>${euro(sh.investedCents)}</strong> investis</span>
+        <span><strong>${euro(totalDividends)}</strong> de dividendes reçus</span>
+        <span><strong>${cfg.totalShares}</strong> parts au total</span>
+      </div>
+    </div>
+    ${shareDonut(sh.percentage, pctLabel(sh.percentage), 'du capital')}
+  </div>
+
+  <div class="share-code share-code-wide">
+    <span class="lbl">Votre code actionnaire</span>
+    <code>${h(sh.code)}</code>
+    <span class="hint">Conservez-le : il ouvre cet espace depuis votre compte.</span>
+  </div>
+
+  ${shareKpis(stats, false)}
+  ${shareCharts(stats, false)}
+
+  <h3 class="sec-title">Bénéfices reçus</h3>
+  ${dividends.length === 0 ? `
+    <div class="empty"><div class="big">${ICONS.wallet}</div><div class="t">Aucun dividende</div>
+    <div>Les bénéfices distribués par l’entreprise apparaîtront ici.</div></div>` : `
+    <div class="share-list">
+      ${dividends.map((d) => `
+        <div class="share-row">
+          <div class="info">
+            <div class="nm">${euro(d.amountCents)}</div>
+            <div class="sub">${d.date}${d.note ? ' · ' + h(d.note) : ''}</div>
+          </div>
+          <span class="share-status approved">Versé</span>
+        </div>`).join('')}
+    </div>`}`;
+}
+
+function viewShareAdmin() {
+  if (!isSupplier()) {
+    return `<div class="view-title">Actionnaires</div>
+      <div class="empty"><div class="big">${ICONS.chart}</div><div class="t">Accès réservé aux fournisseurs</div>
+      <div>Activez votre espace fournisseur depuis le Profil.</div></div>`;
+  }
+  const s = state.adminShares;
+  const reqs = state.adminShareRequests || [];
+  if (!s) {
+    return `<div class="view-title">Actionnaires</div>
+      <div class="empty"><div class="big">${ICONS.chart}</div><div class="t">Chargement…</div></div>`;
+  }
+  const cfg = s.config;
+  const c = s.company || {};
+  const holders = s.shareholders || [];
+  const pending = reqs.filter((r) => r.status === 'pending');
+  const soldPct = cfg.totalShares ? cfg.soldShares / cfg.totalShares : 0;
+  const unit = (cfg.unitPriceCents / 100).toFixed(2);
+
+  const pendingHtml = pending.length === 0 ? `
+    <div class="empty"><div class="big">${ICONS.check}</div><div class="t">Aucune demande en attente</div>
+    <div>Les nouvelles demandes d’achat de parts arriveront ici.</div></div>` : `
+    <div class="share-list">
+      ${pending.map((r) => `
+        <div class="share-row">
+          <div class="info">
+            <div class="nm">${h(r.userName || 'Client')} · ${r.shares} part(s)</div>
+            <div class="sub">${euro(r.amountCents)} · demandé le ${fmtDate(r.createdAt)}${r.note ? ' · ' + h(r.note) : ''}</div>
+          </div>
+          <div class="share-actions">
+            <button class="btn btn-sm" data-action="share-approve" data-id="${r.id}">${ICONS.check} Valider</button>
+            <button class="btn btn-ghost btn-sm" data-action="share-reject" data-id="${r.id}">Refuser</button>
+          </div>
+        </div>`).join('')}
+    </div>`;
+
+  const holdersHtml = holders.length === 0 ? `
+    <div class="empty"><div class="big">${ICONS.chart}</div><div class="t">Aucun actionnaire</div>
+    <div>Validez une demande pour créer le premier portefeuille.</div></div>` : `
+    <div class="share-table-wrap">
+      <div class="share-table">
+        <div class="share-trow head">
+          <span>Actionnaire</span><span>Parts</span><span>%</span><span>Investi</span><span>Dividendes</span><span></span>
+        </div>
+        ${holders.map((h2) => `
+        <div class="share-trow">
+          <span class="who"><strong>${h(h2.userName || 'Client')}</strong><code class="mini-code">${h(h2.code || '')}</code></span>
+          <span data-l="Parts">${h2.shares}</span>
+          <span data-l="%">${pctLabel(h2.percentage)}</span>
+          <span data-l="Investi">${euro(h2.investedCents)}</span>
+          <span data-l="Dividendes">${euro(h2.dividendsCents)}</span>
+          <span class="acts"><button class="btn btn-ghost btn-sm" data-action="dividend-open" data-id="${h2.id}">${ICONS.wallet} Dividende</button></span>
+        </div>`).join('')}
+      </div>
+    </div>`;
+
+  return `
+  <div class="view-head">
+    <div class="view-head-text">
+      <div class="view-title">Actionnaires</div>
+      <p class="page-sub">Capital, statistiques de l’entreprise et distribution des bénéfices.</p>
+    </div>
+    <button class="btn btn-ghost btn-sm" data-action="share-refresh">${ICONS.refresh} Rafraîchir</button>
+  </div>
+  ${state.error ? `<div class="error-box">${h(state.error)}</div>` : ''}
+
+  <div class="share-hero">
+    <div class="share-hero-main">
+      <span class="share-eyebrow">Capital de ShopTaBouffe</span>
+      <h2>${euro(cfg.capitalRaisedCents)} levés</h2>
+      <p>${cfg.soldShares} part(s) vendue(s) sur ${cfg.totalShares}. ${pending.length} demande(s) en attente de validation.</p>
+      <div class="share-facts">
+        <span><strong>${euro(cfg.unitPriceCents)}</strong> la part</span>
+        <span><strong>${holders.length}</strong> actionnaire(s)</span>
+        <span><strong>${euro(c.dividendsCents || 0)}</strong> de dividendes versés</span>
+      </div>
+    </div>
+    ${shareDonut(soldPct, `${Math.round(soldPct * 100)} %`, `${cfg.soldShares} / ${cfg.totalShares} parts`)}
+  </div>
+
+  ${shareKpis(s, true)}
+  ${shareCharts(s, true)}
+
+  <div class="profile-grid">
+    <div class="panel">
+      <h3>Paramètres du capital</h3>
+      <form id="share-config-form">
+        <div class="field">
+          <label for="share-unit">Valeur d’une part (€)</label>
+          <input id="share-unit" name="unitPrice" type="number" min="0.01" step="0.01" required value="${unit}" />
+        </div>
+        <div class="field">
+          <label for="share-total">Nombre total de parts</label>
+          <input id="share-total" name="totalShares" type="number" min="${cfg.soldShares || 1}" step="1" required value="${cfg.totalShares}" />
+          <span class="field-hint">${cfg.soldShares} part(s) déjà vendue(s) : le total ne peut pas être inférieur.</span>
+        </div>
+        <button class="btn" type="submit">Enregistrer</button>
+      </form>
+    </div>
+    <div class="panel">
+      <h3>Demandes en attente <span class="count">${pending.length}</span></h3>
+      ${pendingHtml}
+    </div>
+  </div>
+
+  <h3 class="sec-title">Actionnaires</h3>
+  ${holdersHtml}`;
+}
+
+/* ---------------- Modale dividende ---------------- */
+
+function openDividendModal(holder) {
+  const today = new Date().toISOString().slice(0, 10);
+  const backdrop = document.createElement('div');
+  backdrop.className = 'modal-backdrop';
+  backdrop.innerHTML = `
+    <div class="modal" role="dialog" aria-modal="true">
+      <h3>Verser un dividende</h3>
+      <div class="info-box">
+        <strong>${h(holder.userName || 'Actionnaire')}</strong><br />
+        ${holder.shares} part(s) · ${pctLabel(holder.percentage)} du capital · ${euro(holder.dividendsCents)} déjà versés
+      </div>
+      <form id="dividend-form">
+        <div class="field">
+          <label for="div-amount">Montant (€)</label>
+          <input id="div-amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0,00" />
+        </div>
+        <div class="field">
+          <label for="div-date">Date</label>
+          <input id="div-date" name="date" type="date" value="${today}" required />
+        </div>
+        <div class="field">
+          <label for="div-note">Note (facultatif)</label>
+          <input id="div-note" name="note" maxlength="200" placeholder="Ex. bénéfices du trimestre" />
+        </div>
+        <div class="error-box" id="div-error" hidden></div>
+        <div class="actions">
+          <button class="btn btn-ghost" type="button" data-close>Annuler</button>
+          <button class="btn" type="submit">Verser</button>
+        </div>
+      </form>
+    </div>`;
+  document.body.appendChild(backdrop);
+  const close = () => backdrop.remove();
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+  $('[data-close]', backdrop).addEventListener('click', close);
+
+  $('#dividend-form', backdrop).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const amountCents = Math.round((Number(fd.get('amount')) || 0) * 100);
+    const error = $('#div-error', backdrop);
+    error.hidden = true;
+    if (amountCents <= 0) {
+      error.textContent = 'Saisissez un montant supérieur à 0.';
+      error.hidden = false;
+      return;
+    }
+    const btn = $('button[type="submit"]', backdrop);
+    btn.disabled = true;
+    try {
+      await api('/shares/admin/shareholders/' + holder.id + '/dividends', {
+        method: 'POST',
+        body: {
+          amountCents,
+          date: String(fd.get('date') || '').trim() || undefined,
+          note: String(fd.get('note') || '').trim(),
+        },
+      });
+      close();
+      await loadShareAdmin();
+      render();
+      toast('Dividende versé', 'ok');
+    } catch (err) {
+      btn.disabled = false;
+      error.textContent = err.message || 'Impossible de verser le dividende.';
+      error.hidden = false;
+    }
+  });
+}
+
 /* ---------------- Modale produit ---------------- */
 
 function openProductModal(product) {
@@ -2293,6 +2826,34 @@ async function loadFinances() {
   }
 }
 
+async function loadParts() {
+  try {
+    const [me, stats] = await Promise.all([
+      api('/shares/me'),
+      api('/shares/stats'),
+    ]);
+    state.parts = me;
+    state.partsStats = stats;
+    state.error = null;
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 401)) state.error = err.message;
+  }
+}
+
+async function loadShareAdmin() {
+  try {
+    const [stats, requests] = await Promise.all([
+      api('/shares/admin/stats'),
+      api('/shares/admin/requests'),
+    ]);
+    state.adminShares = stats;
+    state.adminShareRequests = requests.requests || [];
+    state.error = null;
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 401)) state.error = err.message;
+  }
+}
+
 /* ---------------- Socket.IO ---------------- */
 
 function connectSocket() {
@@ -2435,6 +2996,10 @@ async function go(view, param) {
     await loadAdmin();
   } else if (view === 'finances') {
     await loadFinances();
+  } else if (view === 'parts') {
+    await loadParts();
+  } else if (view === 'sharesAdmin') {
+    await loadShareAdmin();
   }
   render();
 }
@@ -2471,6 +3036,8 @@ async function refresh() {
   else if (v === 'chatThread' && state.conv) await loadMessages(state.conv.id);
   else if (v === 'admin') await loadAdmin();
   else if (v === 'finances') await loadFinances();
+  else if (v === 'parts') await loadParts();
+  else if (v === 'sharesAdmin') await loadShareAdmin();
   render();
   toast('À jour <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>', 'ok');
 }
@@ -2739,6 +3306,47 @@ document.addEventListener('click', async (e) => {
       await loadConversations();
       toast('Vous êtes de nouveau client', 'ok');
       await go('gallery');
+    } else if (action === 'share-refresh') {
+      if (state.view === 'sharesAdmin') await loadShareAdmin();
+      else await loadParts();
+      render();
+      toast('À jour', 'ok');
+    } else if (action === 'share-cancel') {
+      if (confirm('Annuler cette demande de parts ?')) {
+        await api('/shares/requests/' + id, { method: 'DELETE' });
+        await loadParts();
+        render();
+        toast('Demande annulée', 'ok');
+      }
+    } else if (action === 'shares-enter') {
+      const code = String(el.dataset.code || '').trim();
+      const data = await api('/shares/enter', { method: 'POST', body: { code } });
+      state.user = data.user;
+      await go('parts');
+      toast('Espace actionnaire ouvert', 'ok');
+    } else if (action === 'shares-leave') {
+      if (confirm('Quitter l’espace actionnaire et revenir au compte client ?')) {
+        state.user = await api('/shares/leave', { method: 'POST' });
+        await go('gallery');
+        toast('Vous êtes de nouveau client', 'ok');
+      }
+    } else if (action === 'share-approve') {
+      el.disabled = true;
+      const data = await api('/shares/admin/requests/' + id + '/approve', { method: 'POST' });
+      await loadShareAdmin();
+      render();
+      const code = data.shareholder && data.shareholder.code;
+      toast(code ? 'Parts validées — code actionnaire : ' + code : 'Parts validées', 'ok');
+    } else if (action === 'share-reject') {
+      if (confirm('Refuser cette demande de parts ?')) {
+        await api('/shares/admin/requests/' + id + '/reject', { method: 'POST' });
+        await loadShareAdmin();
+        render();
+        toast('Demande refusée', 'ok');
+      }
+    } else if (action === 'dividend-open') {
+      const holder = ((state.adminShares && state.adminShares.shareholders) || []).find((x) => x.id === id);
+      if (holder) openDividendModal(holder);
     } else if (action === 'logout') {
       logout();
     }
@@ -2761,6 +3369,20 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('input', async (e) => {
+  if (e.target.id === 'share-amount') {
+    const cfg = state.parts && state.parts.config;
+    if (cfg) {
+      const amount = Math.round((Number(e.target.value) || 0) * 100);
+      const shares = Math.floor(amount / cfg.unitPriceCents);
+      const hint = $('#share-hint');
+      if (hint) {
+        hint.textContent = shares > 0
+          ? `${shares} part(s) pour ${euro(shares * cfg.unitPriceCents)}.`
+          : `1 part = ${euro(cfg.unitPriceCents)}. Le montant est arrondi au nombre entier de parts.`;
+      }
+    }
+    return;
+  }
   if (e.target.id === 'search-input') {
     state.search = e.target.value;
     const grid = $('#grid');
@@ -3228,6 +3850,65 @@ document.addEventListener('submit', async (e) => {
     return;
   }
 
+  if (e.target.id === 'share-form') {
+    const fd = new FormData(e.target);
+    const amountCents = Math.round((Number(fd.get('amount')) || 0) * 100);
+    if (amountCents <= 0) return;
+    const btn = $('button[type="submit"]', e.target);
+    btn.disabled = true;
+    try {
+      await api('/shares/requests', {
+        method: 'POST',
+        body: { amountCents, note: String(fd.get('note') || '').trim() },
+      });
+      state.error = null;
+      await loadParts();
+      render();
+      toast('Demande de parts envoyée', 'ok');
+    } catch (err) {
+      btn.disabled = false;
+      state.error = err.message;
+      render();
+      toast(err.message || 'Erreur', 'err');
+    }
+    return;
+  }
+
+  if (e.target.id === 'share-enter-form') {
+    const code = String(new FormData(e.target).get('code') || '').trim();
+    if (!code) return;
+    try {
+      const data = await api('/shares/enter', { method: 'POST', body: { code } });
+      state.user = data.user;
+      state.error = null;
+      await go('parts');
+      toast('Espace actionnaire ouvert', 'ok');
+    } catch (err) {
+      state.error = err.message;
+      render();
+      toast(err.message || 'Code invalide', 'err');
+    }
+    return;
+  }
+
+  if (e.target.id === 'share-config-form') {
+    const fd = new FormData(e.target);
+    const unitPriceCents = Math.round((Number(fd.get('unitPrice')) || 0) * 100);
+    const totalShares = Math.round(Number(fd.get('totalShares')) || 0);
+    const btn = $('button[type="submit"]', e.target);
+    btn.disabled = true;
+    try {
+      await api('/shares/admin/config', { method: 'PATCH', body: { unitPriceCents, totalShares } });
+      await loadShareAdmin();
+      render();
+      toast('Capital mis à jour', 'ok');
+    } catch (err) {
+      btn.disabled = false;
+      toast(err.message || 'Erreur', 'err');
+    }
+    return;
+  }
+
   if (e.target.id === 'supplier-form') {
     const code = String(new FormData(e.target).get('code') || '').trim();
     try {
@@ -3263,7 +3944,7 @@ async function bootAfterLogin() {
   await loadCategories();
   if (isSupplier()) await loadAdminConversations();
   else await loadConversations();
-  await go('gallery');
+  await go(isShareholder() ? 'parts' : 'gallery');
 }
 
 async function init() {

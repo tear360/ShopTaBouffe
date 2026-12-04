@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Badge
@@ -45,6 +46,7 @@ import com.shoptabouffe.app.ui.screens.gallery.GalleryScreen
 import com.shoptabouffe.app.ui.screens.orders.OrderDetailScreen
 import com.shoptabouffe.app.ui.screens.orders.OrdersScreen
 import com.shoptabouffe.app.ui.screens.profile.ProfileScreen
+import com.shoptabouffe.app.ui.screens.shares.SharesScreen
 import com.shoptabouffe.app.ui.theme.GlassBorder
 import com.shoptabouffe.app.ui.theme.GlassSurface
 import com.shoptabouffe.app.ui.theme.Orange
@@ -57,6 +59,7 @@ object Routes {
     const val PROFILE = "profile"
     const val ADMIN = "admin"
     const val FINANCES = "finances"
+    const val PARTS = "parts"
     const val ORDER = "order/{orderId}"
     const val CHAT = "chat/{conversationId}"
 
@@ -79,22 +82,35 @@ fun MainScaffold(user: User, vm: MainViewModel) {
     val cartLines by Cart.lines.collectAsStateWithLifecycle()
     val cartCount = cartLines.sumOf { it.qty }
 
+    // Un actionnaire ne gère pas la boutique : il ne voit que ses parts et son profil.
     // Un vendeur ne commande pas : Panier et Commandes sont masqués côté client.
-    val tabs = remember(user.isSupplier) {
-        listOfNotNull(
-            TabSpec(Routes.GALLERY, "Boutique", Icons.Outlined.Storefront),
-            if (!user.isSupplier) TabSpec(Routes.CART, "Panier", Icons.Outlined.ShoppingCart) else null,
-            if (!user.isSupplier) {
-                TabSpec(Routes.ORDERS, "Commandes", Icons.AutoMirrored.Outlined.ReceiptLong)
-            } else null,
-            if (user.isSupplier) {
-                TabSpec(Routes.ADMIN, "Produits", Icons.Outlined.Dashboard)
-            } else null,
-            if (user.isSupplier) {
-                TabSpec(Routes.FINANCES, "Finances", Icons.Outlined.AccountBalanceWallet)
-            } else null,
-            TabSpec(Routes.PROFILE, "Profil", Icons.Outlined.Person),
-        )
+    val tabs = remember(user.role) {
+        if (user.isShareholder) {
+            listOf(
+                TabSpec(Routes.PARTS, "Mes parts", Icons.Outlined.PieChart),
+                TabSpec(Routes.PROFILE, "Profil", Icons.Outlined.Person),
+            )
+        } else {
+            listOfNotNull(
+                TabSpec(Routes.GALLERY, "Boutique", Icons.Outlined.Storefront),
+                if (!user.isSupplier) TabSpec(Routes.CART, "Panier", Icons.Outlined.ShoppingCart) else null,
+                if (!user.isSupplier) {
+                    TabSpec(Routes.ORDERS, "Commandes", Icons.AutoMirrored.Outlined.ReceiptLong)
+                } else null,
+                if (user.isSupplier) {
+                    TabSpec(Routes.ADMIN, "Produits", Icons.Outlined.Dashboard)
+                } else null,
+                if (user.isSupplier) {
+                    TabSpec(Routes.FINANCES, "Finances", Icons.Outlined.AccountBalanceWallet)
+                } else null,
+                if (user.isSupplier) {
+                    TabSpec(Routes.PARTS, "Actionnaires", Icons.Outlined.PieChart)
+                } else {
+                    TabSpec(Routes.PARTS, "Parts", Icons.Outlined.PieChart)
+                },
+                TabSpec(Routes.PROFILE, "Profil", Icons.Outlined.Person),
+            )
+        }
     }
 
     val showBottomBar = currentRoute != null && tabs.any { it.route == currentRoute }
@@ -149,7 +165,7 @@ fun MainScaffold(user: User, vm: MainViewModel) {
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = Routes.GALLERY,
+            startDestination = if (user.isShareholder) Routes.PARTS else Routes.GALLERY,
             modifier = Modifier.padding(padding),
         ) {
             composable(Routes.GALLERY) {
@@ -204,6 +220,10 @@ fun MainScaffold(user: User, vm: MainViewModel) {
 
             composable(Routes.FINANCES) {
                 FinancesScreen()
+            }
+
+            composable(Routes.PARTS) {
+                SharesScreen(user = user, onUserChanged = vm::updateUser)
             }
 
             composable(Routes.PROFILE) {

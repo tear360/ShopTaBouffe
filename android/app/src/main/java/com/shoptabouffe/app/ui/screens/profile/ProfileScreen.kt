@@ -188,7 +188,11 @@ fun ProfileScreen(user: User, vm: MainViewModel) {
                                     icon = { Icon(Icons.Outlined.Code, null, Modifier.size(14.dp)) },
                                 )
                                 Tag(
-                                    text = if (user.isSupplier) "Fournisseur" else "Client",
+                                    text = when {
+                                        user.isSupplier -> "Fournisseur"
+                                        user.isShareholder -> "Actionnaire"
+                                        else -> "Client"
+                                    },
                                     icon = {
                                         Icon(
                                             Icons.Outlined.VerifiedUser,
@@ -214,16 +218,17 @@ fun ProfileScreen(user: User, vm: MainViewModel) {
                     ) { Text("Gérer le compte") }
                 }
 
-                item { SectionHeader(title = "Espace fournisseur") }
+                if (!user.isShareholder) {
+                    item { SectionHeader(title = "Espace fournisseur") }
 
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            shadowElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp)) {
                             if (user.isSupplier) {
                                 InfoBanner(
                                     "Vous gérez les commandes et discutez avec vos clients " +
@@ -308,6 +313,7 @@ fun ProfileScreen(user: User, vm: MainViewModel) {
                             }
                         }
                     }
+                }
                 }
 
                 item { SectionHeader(title = "Paramètres") }

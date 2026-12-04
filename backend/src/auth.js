@@ -98,11 +98,12 @@ export function requireAuth(req, res, next) {
   if ((payload.ver || 0) !== (user.token_version || 0)) {
     return res.status(401).json({ error: 'Session expirée, veuillez vous reconnecter' });
   }
-  // Sécurité : pour les comptes démo (par nom), le statut fournisseur est
-  // lié à la session (token), pas au compte → pas de propagation entre appareils.
+  // Sécurité : pour les comptes démo (par nom), le statut fournisseur ou
+  // actionnaire est lié à la session (token), pas au compte → pas de propagation.
   if (user.provider === 'demo') {
-    const sess = db.prepare('SELECT 1 FROM supplier_sessions WHERE token = ?').get(match[1]);
-    user.role = sess ? 'supplier' : 'customer';
+    const sup = db.prepare('SELECT 1 FROM supplier_sessions WHERE token = ?').get(match[1]);
+    const holder = sup ? null : db.prepare('SELECT 1 FROM shareholder_sessions WHERE token = ?').get(match[1]);
+    user.role = sup ? 'supplier' : (holder ? 'shareholder' : 'customer');
   }
   req.user = user;
   req.token = match[1];

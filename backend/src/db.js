@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS supplier_sessions (
   created_at TEXT NOT NULL
 );
 
+-- Même mécanisme pour l'espace actionnaire des comptes invités (provider = demo).
+CREATE TABLE IF NOT EXISTS shareholder_sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -164,6 +171,47 @@ CREATE TABLE IF NOT EXISTS expenses (
   date         TEXT NOT NULL,
   created_at   TEXT NOT NULL
 );
+
+-- --- Entreprise : parts et actionnaires ------------------------------------
+-- Demande d'achat de parts : montant libre converti en parts selon la valeur
+-- unitaire fixée par le fournisseur. Le fournisseur valide l'encaissement.
+CREATE TABLE IF NOT EXISTS share_requests (
+  id               INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount_cents     INTEGER NOT NULL,
+  shares           INTEGER NOT NULL,
+  unit_price_cents INTEGER NOT NULL,
+  status           TEXT NOT NULL DEFAULT 'pending', -- pending | approved | rejected
+  note             TEXT NOT NULL DEFAULT '',
+  created_at       TEXT NOT NULL,
+  decided_at       TEXT,
+  decided_by       INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_share_requests_user ON share_requests(user_id, id);
+CREATE INDEX IF NOT EXISTS idx_share_requests_status ON share_requests(status, id);
+
+-- Porteur de parts : un compte = un portefeuille, avec son code d'accès
+-- personnel à l'espace actionnaire (lecture seule).
+CREATE TABLE IF NOT EXISTS shareholders (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id        INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  code           TEXT NOT NULL UNIQUE,
+  shares         INTEGER NOT NULL DEFAULT 0,
+  invested_cents INTEGER NOT NULL DEFAULT 0,
+  created_at     TEXT NOT NULL,
+  updated_at     TEXT NOT NULL
+);
+
+-- Bénéfices distribués manuellement par le fournisseur à un porteur.
+CREATE TABLE IF NOT EXISTS dividends (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  shareholder_id INTEGER NOT NULL REFERENCES shareholders(id) ON DELETE CASCADE,
+  amount_cents   INTEGER NOT NULL,
+  date           TEXT NOT NULL,
+  note           TEXT NOT NULL DEFAULT '',
+  created_at     TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dividends_shareholder ON dividends(shareholder_id, id);
 `);
 
 // Migration : téléphone sur les comptes existants (créé directement dans le CREATE ci-dessus).

@@ -18,6 +18,7 @@ import financeRoutes from './routes/finances.js';
 import orderRoutes from './routes/orders.js';
 import shopRoutes from './routes/shop.js';
 import conversationRoutes from './routes/conversations.js';
+import shareRoutes from './routes/shares.js';
 import uploadRoutes, { UPLOAD_DIR } from './routes/uploads.js';
 import { startCleanup } from './cleanup.js';
 
@@ -63,6 +64,7 @@ app.use('/api/finances', financeRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/shop', shopRoutes);
 app.use('/api/conversations', conversationRoutes);
+app.use('/api/shares', shareRoutes);
 app.use('/api/uploads', uploadRoutes);
 
 // Photos produit téléchargées par le fournisseur (5 Mo max, images uniquement).
@@ -81,13 +83,14 @@ app.use(express.static(WEB_DIR, { index: false, maxAge: '5m' }));
 app.get('/app', (_req, res) => res.sendFile(path.join(WEB_DIR, 'index.html')));
 app.get('/app/*', (_req, res) => res.sendFile(path.join(WEB_DIR, 'index.html')));
 
-// Racine : page d'information (pas de boutique).
+// Racine : page bleue vide (la boutique est servie sous /app).
 app.get('/', (_req, res) => {
   res.type('html').send(
-    '<!doctype html><html lang="fr"><head><meta charset="utf-8"><title>ShopTaBouffe</title></head>' +
-    '<body style="font-family:sans-serif;padding:40px;color:#222"><h1>ShopTaBouffe</h1>' +
-    '<p>API backend. L\'application mobile / Windows se connecte via cette URL.</p>' +
-    '<p><a href="/app">Ouvrir l\'app web</a> · <a href="/api/health">Health</a></p></body></html>',
+    '<!doctype html><html lang="fr"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>ShopTaBouffe</title><style>html,body{margin:0;padding:0;width:100%;height:100%;' +
+    'background:#0b3d91;overflow:hidden}body{background:#0b3d91}</style></head>' +
+    '<body aria-hidden="true"></body></html>',
   );
 });
 

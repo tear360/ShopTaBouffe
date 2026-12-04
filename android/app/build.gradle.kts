@@ -36,8 +36,8 @@ android {
         applicationId = "com.shoptabouffe.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 19
-        versionName = "1.0.17.1"
+        versionCode = 20
+        versionName = "1.0.18"
 
         buildConfigField("String", "BASE_URL", "\"$apiUrl\"")
         vectorDrawables.useSupportLibrary = true

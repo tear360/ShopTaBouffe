@@ -446,6 +446,148 @@ async function runAll() {
     state.expenseId = null;
   });
 
+  await step('Parts de l’entreprise : demande, validation, code, stats, dividende, sortie', async () => {
+    const stamp = Date.now().toString(36);
+    const userB = state.userB;
+
+    const config = await api('GET', '/api/shares/config', { token: state.tokenB });
+    assert(config.status === 200, `config → ${config.status}`);
+    assert(config.json.unitPriceCents >= 1 && config.json.totalShares >= 1, 'config invalide');
+    const unit = config.json.unitPriceCents;
+
+    const zero = await api('POST', '/api/shares/requests', { token: state.tokenB, body: { amountCents: 0 } });
+    assert(zero.status === 400, `montant 0 → ${zero.status} (attendu 400)`);
+    const tooSmall = await api('POST', '/api/shares/requests', { token: state.tokenB, body: { amountCents: unit - 1 } });
+    assert(tooSmall.status === 400, `sous une part → ${tooSmall.status} (attendu 400)`);
+
+    const wanted = unit * 2 + 500; // arrondi au nombre entier de parts
+    const created = await api('POST', '/api/shares/requests', {
+      token: state.tokenB,
+      body: { amountCents: wanted, note: `Smoke parts ${stamp}` },
+    });
+    assert(created.status === 201, `demande → ${created.status} ${created.text}`);
+    assert(created.json.request.shares === 2, `shares = ${created.json.request.shares} (attendu 2)`);
+    assert(created.json.request.amountCents === unit * 2, 'montant non arrondi');
+    const requestId = created.json.request.id;
+
+    const duplicate = await api('POST', '/api/shares/requests', { token: state.tokenB, body: { amountCents: unit } });
+    assert(duplicate.status === 409, `2e demande en attente → ${duplicate.status} (attendu 409)`);
+    const forbidden = await api('GET', '/api/shares/admin/requests', { token: state.tokenB });
+    assert(forbidden.status === 403, `admin demandes client → ${forbidden.status}`);
+
+    const cancelled = await api('DELETE', `/api/shares/requests/${requestId}`, { token: state.tokenB });
+    assert(cancelled.status === 204, `annulation → ${cancelled.status}`);
+    const again = await api('DELETE', `/api/shares/requests/${requestId}`, { token: state.tokenB });
+    assert(again.status === 404, `2e annulation → ${again.status} (attendu 404)`);
+
+    const recreated = await api('POST', '/api/shares/requests', {
+      token: state.tokenB,
+      body: { amountCents: unit * 2, note: 'Smoke parts' },
+    });
+    assert(recreated.status === 201, `nouvelle demande → ${recreated.status}`);
+    const pendingId = recreated.json.request.id;
+
+    const listed = await api('GET', '/api/shares/admin/requests', { token: state.tokenA });
+    assert(listed.status === 200, `admin demandes → ${listed.status}`);
+    const row = listed.json.requests.find((r) => r.id === pendingId);
+    assert(row && row.userId === userB.id, 'demande absente côté fournisseur');
+    assert(row.userName, 'userName absent');
+
+    const approved = await api('POST', `/api/shares/admin/requests/${pendingId}/approve`, { token: state.tokenA });
+    assert(approved.status === 200, `validation → ${approved.status} ${approved.text}`);
+    const sh = approved.json.shareholder;
+    assert(sh && sh.code && sh.code.length === 10, `code actionnaire = ${sh && sh.code}`);
+    assert(sh.shares === 2, `parts = ${sh.shares}`);
+    assert(Math.abs(sh.percentage - 2 / approved.json.config.totalShares) < 1e-9, 'pourcentage incohérent');
+    const approveAgain = await api('POST', `/api/shares/admin/requests/${pendingId}/approve`, { token: state.tokenA });
+    assert(approveAgain.status === 409, `2e validation → ${approveAgain.status} (attendu 409)`);
+
+    const mine = await api('GET', '/api/shares/me', { token: state.tokenB });
+    assert(mine.status === 200, `me → ${mine.status}`);
+    assert(mine.json.shareholder && mine.json.shareholder.code === sh.code, 'portefeuille absent');
+    assert(mine.json.requests.some((r) => r.id === pendingId && r.status === 'approved'), 'demande non approuvée');
+    assert(mine.json.dividends.length === 0, 'dividendes inattendus');
+
+    const badCode = await api('POST', '/api/shares/enter', { token: state.tokenB, body: { code: 'WRONGCODE1' } });
+    assert(badCode.status === 403, `code invalide → ${badCode.status}`);
+    const enter = await api('POST', '/api/shares/enter', { token: state.tokenB, body: { code: sh.code.toLowerCase() } });
+    assert(enter.status === 200, `entrée actionnaire → ${enter.status} ${enter.text}`);
+    assert(enter.json.user.role === 'shareholder', `role = ${enter.json.user.role}`);
+
+    const shareholderStats = await api('GET', '/api/shares/stats', { token: state.tokenB });
+    assert(shareholderStats.status === 200, `stats actionnaire → ${shareholderStats.status}`);
+    assert(shareholderStats.json.daily.length === 30, `daily = ${shareholderStats.json.daily.length}`);
+    assert(shareholderStats.json.monthly.length === 6, `monthly = ${shareholderStats.json.monthly.length}`);
+    assert(shareholderStats.json.company.expensesCents === undefined, 'dépenses visibles par un actionnaire');
+    const shareholderAdmin = await api('GET', '/api/shares/admin/stats', { token: state.tokenB });
+    assert(shareholderAdmin.status === 403, `admin stats actionnaire → ${shareholderAdmin.status}`);
+    const shareholderProduct = await api('POST', '/api/products', {
+      token: state.tokenB,
+      body: { name: 'Interdit', description: '', priceCents: 100, category: 'Test' },
+    });
+    assert(shareholderProduct.status === 403, `produit actionnaire → ${shareholderProduct.status}`);
+
+    const badDividend = await api('POST', `/api/shares/admin/shareholders/${sh.id}/dividends`, {
+      token: state.tokenA,
+      body: { amountCents: 0 },
+    });
+    assert(badDividend.status === 400, `dividende 0 → ${badDividend.status}`);
+    const dividend = await api('POST', `/api/shares/admin/shareholders/${sh.id}/dividends`, {
+      token: state.tokenA,
+      body: { amountCents: 500, note: `Smoke dividende ${stamp}` },
+    });
+    assert(dividend.status === 201, `dividende → ${dividend.status} ${dividend.text}`);
+    assert(dividend.json.amountCents === 500 && dividend.json.date, 'shape dividende KO');
+    state.dividendId = dividend.json.id;
+
+    const afterDividend = await api('GET', '/api/shares/me', { token: state.tokenB });
+    assert(afterDividend.json.dividends.length === 1, `dividendes = ${afterDividend.json.dividends.length}`);
+    assert(afterDividend.json.dividends[0].amountCents === 500, 'montant dividende KO');
+
+    const holders = await api('GET', '/api/shares/admin/shareholders', { token: state.tokenA });
+    assert(holders.status === 200, `porteurs → ${holders.status}`);
+    const holder = holders.json.shareholders.find((x) => x.id === sh.id);
+    assert(holder && holder.dividendsCents === 500, `dividendesCents = ${holder && holder.dividendsCents}`);
+
+    const fullStats = await api('GET', '/api/shares/admin/stats', { token: state.tokenA });
+    assert(fullStats.status === 200, `admin stats → ${fullStats.status}`);
+    assert(Array.isArray(fullStats.json.shareholders), 'shareholders absent');
+    assert(fullStats.json.company.dividendsCents >= 500, `dividendes entreprise = ${fullStats.json.company.dividendsCents}`);
+    assert(typeof fullStats.json.company.netCents === 'number', 'netCents absent');
+
+    const badTotal = await api('PATCH', '/api/shares/admin/config', { token: state.tokenA, body: { totalShares: 1 } });
+    assert(badTotal.status === 409, `total < vendues → ${badTotal.status} (attendu 409)`);
+    const badUnit = await api('PATCH', '/api/shares/admin/config', { token: state.tokenA, body: { unitPriceCents: 0 } });
+    assert(badUnit.status === 400, `prix 0 → ${badUnit.status} (attendu 400)`);
+    const patched = await api('PATCH', '/api/shares/admin/config', {
+      token: state.tokenA,
+      body: { unitPriceCents: unit, totalShares: config.json.totalShares },
+    });
+    assert(patched.status === 200 && patched.json.unitPriceCents === unit, `config patch → ${patched.status}`);
+
+    const leave = await api('POST', '/api/shares/leave', { token: state.tokenB });
+    assert(leave.status === 200 && leave.json.role === 'customer', `sortie → ${leave.status} ${leave.text}`);
+    const meAfter = await api('GET', '/api/auth/me', { token: state.tokenB });
+    assert(meAfter.json.role === 'customer', `role après sortie = ${meAfter.json.role}`);
+
+    // Nettoyage : aucune trace du test ne reste en base.
+    db.prepare('DELETE FROM dividends WHERE shareholder_id = ?').run(sh.id);
+    db.prepare('DELETE FROM shareholders WHERE id = ?').run(sh.id);
+    db.prepare('DELETE FROM share_requests WHERE user_id = ?').run(userB.id);
+    db.prepare("DELETE FROM settings WHERE key IN ('share_unit_price_cents', 'share_total')").run();
+  });
+
+  await step('Racine du site : page bleue vide, boutique uniquement sous /app', async () => {
+    const root = await api('GET', '/');
+    assert(root.status === 200, `racine → ${root.status}`);
+    assert(root.text.includes('#0b3d91'), 'fond bleu absent');
+    assert(!root.text.includes('id="app"'), 'la racine expose encore la boutique');
+    assert(!root.text.includes('app.js'), 'la racine charge le script de la boutique');
+    const app = await api('GET', '/app');
+    assert(app.status === 200, `/app → ${app.status}`);
+    assert(app.text.includes('id="app"') && app.text.includes('app.js'), '/app ne sert pas la boutique');
+  });
+
   await step('GET /api/conversations (client vérifié crée, supplier liste)', async () => {
     const asClient = await api('GET', '/api/conversations', { token: state.tokenGH });
     assert(asClient.status === 200, `client status ${asClient.status}`);

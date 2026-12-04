@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const API_BASE: &str = "https://chorizo.dpdns.org/api";
-const APP_VERSION: &str = "1.0.17";
+const APP_VERSION: &str = "1.0.18";
 
 /* ------------------------------------------------------- palette (Theme.kt) */
 
@@ -59,6 +59,9 @@ struct User {
 impl User {
     fn is_supplier(&self) -> bool {
         self.role == "supplier"
+    }
+    fn is_shareholder(&self) -> bool {
+        self.role == "shareholder"
     }
     /// Login par nom (provider "demo") = pas de chat, sauf si devenu fournisseur.
     fn can_chat(&self) -> bool {
@@ -306,6 +309,202 @@ struct Category {
     products_count: i64,
 }
 
+/* ------------------------------------------------ parts / actionnaires */
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct ShareConfig {
+    #[serde(rename = "unitPriceCents")]
+    unit_price_cents: i64,
+    #[serde(rename = "totalShares")]
+    total_shares: i64,
+    #[serde(rename = "soldShares")]
+    sold_shares: i64,
+    #[serde(rename = "remainingShares")]
+    remaining_shares: i64,
+    #[serde(rename = "capitalRaisedCents")]
+    capital_raised_cents: i64,
+    #[serde(rename = "companyValueCents")]
+    company_value_cents: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Shareholder {
+    id: i64,
+    code: String,
+    shares: i64,
+    #[serde(rename = "investedCents")]
+    invested_cents: i64,
+    percentage: f64,
+    #[serde(rename = "userId")]
+    user_id: i64,
+    #[serde(rename = "userName")]
+    user_name: Option<String>,
+    #[serde(rename = "userEmail")]
+    user_email: Option<String>,
+    #[serde(rename = "dividendsCents")]
+    dividends_cents: i64,
+    #[serde(rename = "createdAt")]
+    created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct ShareRequest {
+    id: i64,
+    #[serde(rename = "amountCents")]
+    amount_cents: i64,
+    shares: i64,
+    #[serde(rename = "unitPriceCents")]
+    unit_price_cents: i64,
+    status: String,
+    note: Option<String>,
+    #[serde(rename = "createdAt")]
+    created_at: Option<String>,
+    #[serde(rename = "decidedAt")]
+    decided_at: Option<String>,
+    #[serde(rename = "userId")]
+    user_id: i64,
+    #[serde(rename = "userName")]
+    user_name: Option<String>,
+    #[serde(rename = "userEmail")]
+    user_email: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct Dividend {
+    id: i64,
+    #[serde(rename = "amountCents")]
+    amount_cents: i64,
+    date: Option<String>,
+    note: Option<String>,
+    #[serde(rename = "createdAt")]
+    created_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct SharesMe {
+    config: ShareConfig,
+    shareholder: Option<Shareholder>,
+    requests: Vec<ShareRequest>,
+    dividends: Vec<Dividend>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct CompanyShareStats {
+    #[serde(rename = "revenueCents")]
+    revenue_cents: i64,
+    orders: i64,
+    products: i64,
+    categories: i64,
+    shareholders: i64,
+    #[serde(rename = "pendingRequests")]
+    pending_requests: i64,
+    #[serde(rename = "avgOrderCents")]
+    avg_order_cents: i64,
+    #[serde(rename = "capitalRaisedCents")]
+    capital_raised_cents: i64,
+    #[serde(rename = "companyValueCents")]
+    company_value_cents: i64,
+    #[serde(rename = "expensesCents")]
+    expenses_cents: Option<i64>,
+    #[serde(rename = "dividendsCents")]
+    dividends_cents: Option<i64>,
+    #[serde(rename = "netCents")]
+    net_cents: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct DailyPoint {
+    date: String,
+    #[serde(rename = "revenueCents")]
+    revenue_cents: i64,
+    orders: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct MonthlyPoint {
+    month: String,
+    #[serde(rename = "revenueCents")]
+    revenue_cents: i64,
+    orders: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct TopProductShare {
+    name: String,
+    units: i64,
+    #[serde(rename = "revenueCents")]
+    revenue_cents: i64,
+    #[serde(rename = "marginCents")]
+    margin_cents: Option<i64>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct ShareStats {
+    config: ShareConfig,
+    company: CompanyShareStats,
+    daily: Vec<DailyPoint>,
+    monthly: Vec<MonthlyPoint>,
+    #[serde(rename = "topProducts")]
+    top_products: Vec<TopProductShare>,
+    shareholders: Vec<Shareholder>,
+    #[serde(rename = "pendingRequests")]
+    pending_requests: i64,
+}
+
+/// Données de l'espace fournisseur : statistiques, demandes et porteurs.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct AdminShares {
+    stats: ShareStats,
+    requests: Vec<ShareRequest>,
+    holders: Vec<Shareholder>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct ShareApproveResponse {
+    shareholder: Option<Shareholder>,
+    config: ShareConfig,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct ShareRequestResponse {
+    request: Option<ShareRequest>,
+    config: ShareConfig,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct ShareEnterResponse {
+    user: Option<User>,
+    shareholder: Option<Shareholder>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct AdminShareRequests {
+    requests: Vec<ShareRequest>,
+    config: ShareConfig,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct AdminShareholders {
+    shareholders: Vec<Shareholder>,
+    config: ShareConfig,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 struct Conversation {
     id: i64,
@@ -347,6 +546,7 @@ enum Screen {
     Profile,
     Admin,
     Finances,
+    Parts,
     Chat,
 }
 
@@ -383,6 +583,9 @@ enum Msg {
     Orders(Vec<Order>),
     Summary(FinanceSummary),
     Expenses(Vec<Expense>),
+    Shares(SharesMe),
+    ShareStats(ShareStats),
+    AdminShares(Box<AdminShares>),
     Catégories(Vec<Category>),
     Conversations(Vec<Conversation>),
     Messages(i64, Vec<ChatMessage>),
@@ -518,6 +721,20 @@ struct ShopApp {
     order_phone: String,
     order_note: String,
     supplier_code: String,
+
+    // Parts de l'entreprise : portefeuille, demandes, statistiques et gestion.
+    shares_me: Option<SharesMe>,
+    shares_stats: Option<ShareStats>,
+    admin_shares: Option<Box<AdminShares>>,
+    share_amount: String,
+    share_note: String,
+    share_code: String,
+    share_unit_input: String,
+    share_total_input: String,
+    share_dividend_holder: Option<Shareholder>,
+    share_dividend_amount: String,
+    share_dividend_date: String,
+    share_dividend_note: String,
 
     update_version: Option<String>,
     update_url: Option<String>,
@@ -703,6 +920,18 @@ impl Default for ShopApp {
             order_phone: String::new(),
             order_note: String::new(),
             supplier_code: String::new(),
+            shares_me: None,
+            shares_stats: None,
+            admin_shares: None,
+            share_amount: String::new(),
+            share_note: String::new(),
+            share_code: String::new(),
+            share_unit_input: String::new(),
+            share_total_input: String::new(),
+            share_dividend_holder: None,
+            share_dividend_amount: String::new(),
+            share_dividend_date: String::new(),
+            share_dividend_note: String::new(),
             update_version: None,
             update_url: None,
             last_poll: None,
@@ -1540,6 +1769,300 @@ fn leave_supplier(tx: Sender<Msg>, token: String) {
     });
 }
 
+/* ------------------------------------------------ parts / actionnaires */
+
+/// GET /api/shares/me — portefeuille, demandes et dividendes du compte.
+fn fetch_shares_me(tx: Sender<Msg>, token: String) {
+    thread::spawn(move || {
+        match http_call(
+            reqwest::Method::GET,
+            format!("{}/shares/me", API_BASE),
+            Some(token),
+            None,
+            None,
+        ) {
+            Ok(t) => parse_ok(&tx, t, |v: SharesMe| {
+                let _ = tx.send(Msg::Shares(v));
+            }),
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+/// GET /api/shares/stats — statistiques de l'entreprise (vue porteur).
+fn fetch_share_stats(tx: Sender<Msg>, token: String) {
+    thread::spawn(move || {
+        match http_call(
+            reqwest::Method::GET,
+            format!("{}/shares/stats", API_BASE),
+            Some(token),
+            None,
+            None,
+        ) {
+            Ok(t) => parse_ok(&tx, t, |v: ShareStats| {
+                let _ = tx.send(Msg::ShareStats(v));
+            }),
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+/// Espace fournisseur : statistiques complètes, demandes et porteurs.
+fn fetch_admin_shares(tx: Sender<Msg>, token: String) {
+    thread::spawn(move || {
+        let stats = match http_call(
+            reqwest::Method::GET,
+            format!("{}/shares/admin/stats", API_BASE),
+            Some(token.clone()),
+            None,
+            None,
+        ) {
+            Ok(t) => match serde_json::from_str::<ShareStats>(&t) {
+                Ok(v) => v,
+                Err(_) => {
+                    let _ = tx.send(Msg::Error("Réponse du serveur invalide.".into()));
+                    return;
+                }
+            },
+            Err(e) => {
+                forward_err(&tx, e);
+                return;
+            }
+        };
+        let requests = match http_call(
+            reqwest::Method::GET,
+            format!("{}/shares/admin/requests", API_BASE),
+            Some(token.clone()),
+            None,
+            None,
+        ) {
+            Ok(t) => serde_json::from_str::<AdminShareRequests>(&t)
+                .map(|v| v.requests)
+                .unwrap_or_default(),
+            Err(e) => {
+                forward_err(&tx, e);
+                return;
+            }
+        };
+        let holders = match http_call(
+            reqwest::Method::GET,
+            format!("{}/shares/admin/shareholders", API_BASE),
+            Some(token),
+            None,
+            None,
+        ) {
+            Ok(t) => serde_json::from_str::<AdminShareholders>(&t)
+                .map(|v| v.shareholders)
+                .unwrap_or_default(),
+            Err(e) => {
+                forward_err(&tx, e);
+                return;
+            }
+        };
+        let _ = tx.send(Msg::AdminShares(Box::new(AdminShares {
+            stats,
+            requests,
+            holders,
+        })));
+    });
+}
+
+/// POST /api/shares/requests — demande d'achat de parts.
+fn create_share_request(tx: Sender<Msg>, token: String, amount_cents: i64, note: String) {
+    thread::spawn(move || {
+        let body = serde_json::json!({
+            "amountCents": amount_cents,
+            "note": if note.trim().is_empty() { serde_json::Value::Null } else { serde_json::Value::String(note.trim().to_string()) },
+        });
+        match http_call(
+            reqwest::Method::POST,
+            format!("{}/shares/requests", API_BASE),
+            Some(token.clone()),
+            Some(body),
+            None,
+        ) {
+            Ok(t) => parse_ok(&tx, t, |_: ShareRequestResponse| {
+                let _ = tx.send(Msg::Notice("Demande de parts envoyée.".into()));
+                fetch_shares_me(tx.clone(), token);
+            }),
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+/// DELETE /api/shares/requests/:id — annule une demande en attente.
+fn cancel_share_request(tx: Sender<Msg>, token: String, id: i64) {
+    thread::spawn(move || {
+        match http_call(
+            reqwest::Method::DELETE,
+            format!("{}/shares/requests/{}", API_BASE, id),
+            Some(token.clone()),
+            None,
+            None,
+        ) {
+            Ok(_) => {
+                let _ = tx.send(Msg::Notice("Demande annulée.".into()));
+                fetch_shares_me(tx.clone(), token);
+            }
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+/// POST /api/shares/enter { code } — ouvre l'espace actionnaire (lecture seule).
+fn enter_shareholder(tx: Sender<Msg>, token: String, code: String) {
+    thread::spawn(move || {
+        match http_call(
+            reqwest::Method::POST,
+            format!("{}/shares/enter", API_BASE),
+            Some(token.clone()),
+            Some(serde_json::json!({ "code": code })),
+            None,
+        ) {
+            Ok(t) => parse_ok(&tx, t, |v: ShareEnterResponse| match v.user {
+                Some(u) => {
+                    let _ = tx.send(Msg::Notice("Espace actionnaire ouvert.".into()));
+                    let _ = tx.send(Msg::RoleUpdated(u));
+                }
+                None => {
+                    let _ = tx.send(Msg::Error("Réponse invalide du serveur.".into()));
+                }
+            }),
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+/// POST /api/shares/leave — retour au compte client.
+fn leave_shareholder(tx: Sender<Msg>, token: String) {
+    thread::spawn(move || {
+        match http_call(
+            reqwest::Method::POST,
+            format!("{}/shares/leave", API_BASE),
+            Some(token),
+            None,
+            None,
+        ) {
+            Ok(t) => parse_ok(&tx, t, |u: User| {
+                let _ = tx.send(Msg::Notice("Retour au compte client.".into()));
+                let _ = tx.send(Msg::RoleUpdated(u));
+            }),
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+fn approve_share_request(tx: Sender<Msg>, token: String, id: i64) {
+    thread::spawn(move || {
+        match http_call(
+            reqwest::Method::POST,
+            format!("{}/shares/admin/requests/{}/approve", API_BASE, id),
+            Some(token.clone()),
+            None,
+            None,
+        ) {
+            Ok(t) => parse_ok(&tx, t, |v: ShareApproveResponse| {
+                let code = v.shareholder.and_then(|s| {
+                    if s.code.is_empty() {
+                        None
+                    } else {
+                        Some(s.code)
+                    }
+                });
+                let msg = match code {
+                    Some(c) => format!("Parts validées — code actionnaire : {}", c),
+                    None => "Parts validées.".to_string(),
+                };
+                let _ = tx.send(Msg::Notice(msg));
+                fetch_admin_shares(tx.clone(), token);
+            }),
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+fn reject_share_request(tx: Sender<Msg>, token: String, id: i64) {
+    thread::spawn(move || {
+        match http_call(
+            reqwest::Method::POST,
+            format!("{}/shares/admin/requests/{}/reject", API_BASE, id),
+            Some(token.clone()),
+            None,
+            None,
+        ) {
+            Ok(_) => {
+                let _ = tx.send(Msg::Notice("Demande refusée.".into()));
+                fetch_admin_shares(tx.clone(), token);
+            }
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+fn create_dividend(
+    tx: Sender<Msg>,
+    token: String,
+    holder_id: i64,
+    amount_cents: i64,
+    date: Option<String>,
+    note: String,
+) {
+    thread::spawn(move || {
+        let mut body = serde_json::json!({ "amountCents": amount_cents });
+        if let Some(d) = date {
+            if !d.trim().is_empty() {
+                body["date"] = serde_json::Value::String(d.trim().to_string());
+            }
+        }
+        if !note.trim().is_empty() {
+            body["note"] = serde_json::Value::String(note.trim().to_string());
+        }
+        match http_call(
+            reqwest::Method::POST,
+            format!("{}/shares/admin/shareholders/{}/dividends", API_BASE, holder_id),
+            Some(token.clone()),
+            Some(body),
+            None,
+        ) {
+            Ok(_) => {
+                let _ = tx.send(Msg::Notice("Dividende versé.".into()));
+                fetch_admin_shares(tx.clone(), token);
+            }
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
+fn update_share_config(
+    tx: Sender<Msg>,
+    token: String,
+    unit_price_cents: Option<i64>,
+    total_shares: Option<i64>,
+) {
+    thread::spawn(move || {
+        let mut body = serde_json::Map::new();
+        if let Some(u) = unit_price_cents {
+            body.insert("unitPriceCents".into(), serde_json::json!(u));
+        }
+        if let Some(t) = total_shares {
+            body.insert("totalShares".into(), serde_json::json!(t));
+        }
+        match http_call(
+            reqwest::Method::PATCH,
+            format!("{}/shares/admin/config", API_BASE),
+            Some(token.clone()),
+            Some(serde_json::Value::Object(body)),
+            None,
+        ) {
+            Ok(_) => {
+                let _ = tx.send(Msg::Notice("Capital mis à jour.".into()));
+                fetch_admin_shares(tx.clone(), token);
+            }
+            Err(e) => forward_err(&tx, e),
+        }
+    });
+}
+
 fn create_category(tx: Sender<Msg>, token: String, name: String) {
     thread::spawn(move || {
         match http_call(
@@ -2165,6 +2688,565 @@ fn icon_btn(ui: &mut egui::Ui, ic: Icon, base: egui::Color32, fg: egui::Color32,
 
 /* --------------------------------------------------------- helpers UI */
 
+/* ---------------------------------------------------- graphiques parts */
+
+/// Petite carte KPI (même style que les résumés finances).
+fn kpi_card(ui: &mut egui::Ui, label: &str, value: &str, sub: &str, color: egui::Color32) {
+    egui::Frame::new()
+        .fill(SURFACE)
+        .stroke(egui::Stroke::new(1.0_f32, glass(12)))
+        .corner_radius(egui::CornerRadius::same(16))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_min_width(150.0);
+            ui.label(
+                egui::RichText::new(label.to_uppercase())
+                    .size(10.0)
+                    .color(MUTED),
+            );
+            ui.label(egui::RichText::new(value).size(16.0).strong().color(color));
+            ui.label(egui::RichText::new(sub).size(10.0).color(alpha(MUTED, 200)));
+        });
+}
+
+/// Synthèse chiffrée de l'entreprise (le mode `full` ajoute les données fournisseur).
+fn share_kpis(ui: &mut egui::Ui, stats: &ShareStats, full: bool) {
+    let c = &stats.company;
+    let cfg = &stats.config;
+    let mut cards: Vec<(&str, String, String, egui::Color32)> = vec![
+        (
+            "Valeur de l'entreprise",
+            cents(cfg.company_value_cents),
+            format!("{} part(s) au total", cfg.total_shares),
+            TEXT,
+        ),
+        (
+            "Capital levé",
+            cents(cfg.capital_raised_cents),
+            format!("{} part(s) vendue(s)", cfg.sold_shares),
+            ORANGE,
+        ),
+        (
+            "Chiffre d'affaires",
+            cents(c.revenue_cents),
+            format!("{} commande(s)", c.orders),
+            GREEN,
+        ),
+        (
+            "Panier moyen",
+            cents(c.avg_order_cents),
+            format!("{} produit(s)", c.products),
+            TEXT,
+        ),
+    ];
+    if full {
+        cards.push((
+            "Dépenses",
+            cents(c.expenses_cents.unwrap_or(0)),
+            format!("{} de dividendes", cents(c.dividends_cents.unwrap_or(0))),
+            RED,
+        ));
+        cards.push((
+            "Résultat net",
+            cents(c.net_cents.unwrap_or(0)),
+            "CA - dépenses".to_string(),
+            ORANGE,
+        ));
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (label, value, sub, color) in cards {
+            kpi_card(ui, label, &value, &sub, color);
+        }
+    });
+}
+
+/// Anneau de progression dessiné (aucun emoji, aucun glyphe risqué).
+fn share_donut(ui: &mut egui::Ui, ratio: f64, center: &str, caption: &str) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(104.0, 104.0), egui::Sense::hover());
+    let p = ui.painter();
+    let radius = rect.width() / 2.0 - 7.0;
+    let w = 11.0;
+    p.circle_stroke(rect.center(), radius, egui::Stroke::new(w, GREY));
+    let sweep = (ratio.clamp(0.0, 1.0) as f32) * std::f32::consts::TAU;
+    if sweep > 0.001 {
+        let steps = ((sweep / 0.10).ceil() as usize).max(2);
+        let mut prev = egui::pos2(
+            rect.center().x,
+            rect.center().y - radius,
+        );
+        for i in 1..=steps {
+            let a = -std::f32::consts::FRAC_PI_2 + sweep * (i as f32 / steps as f32);
+            let pt = egui::pos2(
+                rect.center().x + radius * a.cos(),
+                rect.center().y + radius * a.sin(),
+            );
+            p.line_segment([prev, pt], egui::Stroke::new(w, ORANGE));
+            prev = pt;
+        }
+    }
+    p.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        center,
+        egui::FontId::proportional(15.0),
+        TEXT,
+    );
+    ui.label(egui::RichText::new(caption).size(10.0).color(MUTED));
+}
+
+/// Bandeau d'information (demande en attente, etc.).
+fn info_banner(ui: &mut egui::Ui, text: &str) {
+    egui::Frame::new()
+        .fill(alpha(ORANGE, 26))
+        .corner_radius(egui::CornerRadius::same(12))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).size(11.0).color(TEXT));
+        });
+}
+
+/// Bloc d'en-tête : montant, description, faits clés et anneau.
+fn share_hero(
+    ui: &mut egui::Ui,
+    eyebrow: &str,
+    title: &str,
+    description: &str,
+    ratio: f64,
+    center: &str,
+    caption: &str,
+    facts: &[(String, String)],
+) {
+    card(ui, |ui| {
+        ui.label(
+            egui::RichText::new(eyebrow.to_uppercase())
+                .size(10.0)
+                .strong()
+                .color(ORANGE),
+        );
+        ui.label(egui::RichText::new(title).size(20.0).strong().color(TEXT));
+        ui.label(egui::RichText::new(description).size(12.0).color(MUTED));
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                for (v, l) in facts {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(v).size(15.0).strong().color(TEXT));
+                        ui.label(egui::RichText::new(l).size(10.0).color(MUTED));
+                    });
+                }
+            });
+            ui.add_space(16.0);
+            ui.vertical(|ui| {
+                share_donut(ui, ratio, center, caption);
+            });
+        });
+    });
+}
+
+/// Courbe du chiffre d'affaires (aire translucide + trait orange).
+fn revenue_line(ui: &mut egui::Ui, values: &[i64]) {
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 130.0),
+        egui::Sense::hover(),
+    );
+    let p = ui.painter();
+    p.rect_filled(rect, egui::CornerRadius::same(10), alpha(GREY, 70));
+    if values.len() < 2 {
+        return;
+    }
+    let max = values.iter().copied().max().unwrap_or(0).max(1) as f32;
+    let n = values.len();
+    let step = rect.width() / (n as f32 - 1.0);
+    let pad = 8.0;
+    let y = |v: i64| rect.bottom() - pad - (v as f32 / max) * (rect.height() - pad * 2.0);
+
+    for (i, v) in values.iter().enumerate() {
+        let x = rect.left() + i as f32 * step;
+        let top = y(*v);
+        let col = egui::Rect::from_min_max(
+            egui::pos2(x - step * 0.5, top),
+            egui::pos2(x + step * 0.5, rect.bottom() - pad),
+        );
+        p.rect_filled(col, 0, alpha(ORANGE, 24));
+    }
+    let mut prev = egui::pos2(rect.left(), y(values[0]));
+    for (i, v) in values.iter().enumerate().skip(1) {
+        let pt = egui::pos2(rect.left() + i as f32 * step, y(*v));
+        p.line_segment([prev, pt], egui::Stroke::new(2.0_f32, ORANGE));
+        prev = pt;
+    }
+}
+
+/// Barres mensuelles avec libellés dessinés.
+fn monthly_bars(ui: &mut egui::Ui, points: &[MonthlyPoint]) {
+    if points.is_empty() {
+        return;
+    }
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 120.0),
+        egui::Sense::hover(),
+    );
+    let p = ui.painter();
+    let max = points
+        .iter()
+        .map(|m| m.revenue_cents)
+        .max()
+        .unwrap_or(0)
+        .max(1) as f32;
+    let n = points.len() as f32;
+    let gap = 8.0;
+    let bw = (rect.width() - gap * (n - 1.0)) / n;
+    let chart_h = rect.height() - 16.0;
+    for (i, m) in points.iter().enumerate() {
+        let h = ((m.revenue_cents as f32 / max) * chart_h).max(3.0);
+        let x = rect.left() + i as f32 * (bw + gap);
+        let r = egui::Rect::from_min_size(
+            egui::pos2(x, rect.bottom() - 16.0 - h),
+            egui::vec2(bw, h),
+        );
+        p.rect_filled(r, egui::CornerRadius::same(5), ORANGE);
+        p.text(
+            egui::pos2(x + bw / 2.0, rect.bottom() - 14.0),
+            egui::Align2::CENTER_TOP,
+            month_short(&m.month),
+            egui::FontId::proportional(9.0),
+            MUTED,
+        );
+    }
+}
+
+/// Barre horizontale (meilleures ventes).
+fn hbar(ui: &mut egui::Ui, name: &str, value: i64, max: i64) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(name).size(12.0).color(TEXT));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(egui::RichText::new(cents(value)).size(11.0).strong().color(ORANGE));
+        });
+    });
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), 6.0),
+        egui::Sense::hover(),
+    );
+    let p = ui.painter();
+    p.rect_filled(rect, egui::CornerRadius::same(3), GREY);
+    let frac = (value as f32 / max.max(1) as f32).clamp(0.0, 1.0);
+    p.rect_filled(
+        egui::Rect::from_min_size(rect.min, egui::vec2(rect.width() * frac, rect.height())),
+        egui::CornerRadius::same(3),
+        ORANGE,
+    );
+}
+
+/// Graphiques de l'espace parts : 30 jours, 6 mois, meilleures ventes.
+fn share_charts(ui: &mut egui::Ui, stats: &ShareStats) {
+    let daily_total: i64 = stats.daily.iter().map(|d| d.revenue_cents).sum();
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("Chiffre d'affaires · 30 jours")
+                    .size(13.0)
+                    .strong()
+                    .color(TEXT),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(cents(daily_total)).size(12.0).strong().color(ORANGE));
+            });
+        });
+        let values: Vec<i64> = stats.daily.iter().map(|d| d.revenue_cents).collect();
+        revenue_line(ui, &values);
+        if let (Some(f), Some(l)) = (stats.daily.first(), stats.daily.last()) {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(day_short(&f.date)).size(9.0).color(MUTED));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(egui::RichText::new(day_short(&l.date)).size(9.0).color(MUTED));
+                });
+            });
+        }
+    });
+    ui.add_space(10.0);
+
+    let monthly_total: i64 = stats.monthly.iter().map(|m| m.revenue_cents).sum();
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new("Chiffre d'affaires · 6 mois")
+                    .size(13.0)
+                    .strong()
+                    .color(TEXT),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(cents(monthly_total)).size(12.0).strong().color(ORANGE));
+            });
+        });
+        monthly_bars(ui, &stats.monthly);
+    });
+
+    if !stats.top_products.is_empty() {
+        ui.add_space(10.0);
+        let max = stats
+            .top_products
+            .iter()
+            .map(|p| p.revenue_cents)
+            .max()
+            .unwrap_or(1)
+            .max(1);
+        card(ui, |ui| {
+            ui.label(
+                egui::RichText::new("Meilleures ventes")
+                    .size(13.0)
+                    .strong()
+                    .color(TEXT),
+            );
+            ui.add_space(4.0);
+            for p in &stats.top_products {
+                hbar(ui, &p.name, p.revenue_cents, max);
+                ui.add_space(6.0);
+            }
+        });
+    }
+}
+
+/// Carte du code actionnaire.
+fn share_code_card(ui: &mut egui::Ui, code: &str, hint: &str) {
+    egui::Frame::new()
+        .fill(GREY)
+        .corner_radius(egui::CornerRadius::same(14))
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new("Votre code actionnaire").size(10.0).color(MUTED));
+            ui.label(egui::RichText::new(code).size(20.0).strong().color(ORANGE));
+            if !hint.is_empty() {
+                ui.label(egui::RichText::new(hint).size(10.0).color(MUTED));
+            }
+        });
+}
+
+fn holding_row(ui: &mut egui::Ui, label: &str, value: &str) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(label).size(12.0).color(MUTED));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(egui::RichText::new(value).size(12.0).strong().color(TEXT));
+        });
+    });
+}
+
+fn pill(ui: &mut egui::Ui, text: &str, color: egui::Color32) {
+    egui::Frame::new()
+        .fill(alpha(color, 36))
+        .corner_radius(egui::CornerRadius::same(200))
+        .inner_margin(egui::Margin {
+            left: 10,
+            right: 10,
+            top: 3,
+            bottom: 3,
+        })
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).color(color).strong().size(11.0));
+        });
+}
+
+fn share_status_pill(ui: &mut egui::Ui, status: &str) {
+    match status {
+        "approved" => pill(ui, "Validée", GREEN),
+        "rejected" => pill(ui, "Refusée", RED),
+        _ => pill(ui, "En attente", AMBER),
+    }
+}
+
+fn share_request_row(ui: &mut egui::Ui, r: &ShareRequest, token: Option<String>, tx: Sender<Msg>) {
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(
+                    egui::RichText::new(format!("{} part(s) · {}", r.shares, cents(r.amount_cents)))
+                        .size(13.0)
+                        .strong()
+                        .color(TEXT),
+                );
+                let mut line = format!("Demandé le {}", short_date(r.created_at.as_deref()));
+                if let Some(n) = &r.note {
+                    if !n.trim().is_empty() {
+                        line.push_str(&format!(" · {}", n));
+                    }
+                }
+                ui.label(egui::RichText::new(line).size(10.0).color(MUTED));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                share_status_pill(ui, &r.status);
+                if r.status == "pending" && icon_btn(ui, Icon::Close, alpha(RED, 30), RED, 30.0) {
+                    if let Some(t) = token.clone() {
+                        cancel_share_request(tx.clone(), t, r.id);
+                    }
+                }
+            });
+        });
+    });
+}
+
+fn pending_request_row(
+    ui: &mut egui::Ui,
+    r: &ShareRequest,
+    token: Option<String>,
+    tx: Sender<Msg>,
+) {
+    card(ui, |ui| {
+        ui.label(
+            egui::RichText::new(format!(
+                "{} · {} part(s)",
+                r.user_name.clone().unwrap_or_else(|| "Client".into()),
+                r.shares
+            ))
+            .size(13.0)
+            .strong()
+            .color(TEXT),
+        );
+        let mut line = format!("{} · demandé le {}", cents(r.amount_cents), short_date(r.created_at.as_deref()));
+        if let Some(n) = &r.note {
+            if !n.trim().is_empty() {
+                line.push_str(&format!(" · {}", n));
+            }
+        }
+        ui.label(egui::RichText::new(line).size(10.0).color(MUTED));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let t1 = token.clone();
+            let t2 = token.clone();
+            if btn_primary(ui, "Valider").clicked() {
+                if let Some(t) = t1 {
+                    approve_share_request(tx.clone(), t, r.id);
+                }
+            }
+            if btn_ghost(ui, "Refuser").clicked() {
+                if let Some(t) = t2 {
+                    reject_share_request(tx.clone(), t, r.id);
+                }
+            }
+        });
+    });
+}
+
+/// Ligne actionnaire ; renvoie true si le fournisseur demande un dividende.
+fn holder_row(ui: &mut egui::Ui, h: &Shareholder) -> bool {
+    let mut want = false;
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(
+                    egui::RichText::new(h.user_name.clone().unwrap_or_else(|| "Client".into()))
+                        .size(13.0)
+                        .strong()
+                        .color(TEXT),
+                );
+                ui.label(egui::RichText::new(format!("Code {}", h.code)).size(10.0).color(MUTED));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    egui::RichText::new(format!("{} part(s)", h.shares))
+                        .size(11.0)
+                        .strong()
+                        .color(ORANGE),
+                );
+            });
+        });
+        ui.label(
+            egui::RichText::new(format!(
+                "{} du capital · {} investis · {} de dividendes",
+                pct_label(h.percentage),
+                cents(h.invested_cents),
+                cents(h.dividends_cents)
+            ))
+            .size(10.0)
+            .color(MUTED),
+        );
+        ui.add_space(6.0);
+        if btn_ghost(ui, "Verser un dividende").clicked() {
+            want = true;
+        }
+    });
+    want
+}
+
+fn dividend_row(ui: &mut egui::Ui, d: &Dividend) {
+    card(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(cents(d.amount_cents)).size(13.0).strong().color(TEXT));
+                let mut line = d.date.clone().unwrap_or_else(|| "—".into());
+                if let Some(n) = &d.note {
+                    if !n.trim().is_empty() {
+                        line.push_str(&format!(" · {}", n));
+                    }
+                }
+                ui.label(egui::RichText::new(line).size(10.0).color(MUTED));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                pill(ui, "Versé", GREEN);
+            });
+        });
+    });
+}
+
+fn month_short(m: &str) -> String {
+    let idx: usize = m.get(5..7).and_then(|s| s.parse().ok()).unwrap_or(0);
+    const N: [&str; 12] = [
+        "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.",
+        "nov.", "déc.",
+    ];
+    N.get(idx.saturating_sub(1))
+        .copied()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn day_short(d: &str) -> String {
+    match (d.get(8..10), d.get(5..7)) {
+        (Some(day), Some(month)) => format!("{}/{}", day, month),
+        _ => d.to_string(),
+    }
+}
+
+fn short_date(d: Option<&str>) -> String {
+    let Some(d) = d else { return "—".into() };
+    let s = d.get(..10).unwrap_or(d);
+    let parts: Vec<&str> = s.split('-').collect();
+    if parts.len() == 3 {
+        format!("{}/{}/{}", parts[2], parts[1], parts[0])
+    } else {
+        s.to_string()
+    }
+}
+
+fn pct_label(ratio: f64) -> String {
+    let pct = (ratio * 100.0).max(0.0);
+    if pct > 0.0 && pct < 0.01 {
+        "< 0,01 %".into()
+    } else if pct >= 10.0 {
+        format!("{:.0} %", pct)
+    } else {
+        format!("{:.2} %", pct).replace('.', ",")
+    }
+}
+
+/// Date civile du jour (UTC) au format AAAA-MM-JJ.
+fn today_iso() -> String {
+    let days = unix_now().div_euclid(86_400);
+    let (y, m, d) = civil_from_days(days);
+    format!("{:04}-{:02}-{:02}", y, m, d)
+}
+
+fn civil_from_days(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = (if z >= 0 { z } else { z - 146_096 }) / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = mp + if mp < 10 { 3 } else { -9 };
+    (y + if m <= 2 { 1 } else { 0 }, m, d)
+}
+
 fn card(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     egui::Frame::new()
         .fill(SURFACE)
@@ -2480,6 +3562,7 @@ fn shop_countdown(status: &ShopStatus, received_at: Option<Instant>) -> String {
 fn status_role(r: &str) -> &'static str {
     match r {
         "supplier" => "Fournisseur",
+        "shareholder" => "Actionnaire",
         _ => "Client",
     }
 }
@@ -2500,7 +3583,7 @@ impl ShopApp {
     /// Profil toujours accessible ; admin/finances restent ouverts au fournisseur
     /// pour lui permettre de rouvrir. Sans session, le login reste accessible.
     fn is_shop_screen_blocked(&self) -> bool {
-        if self.screen == Screen::Profile {
+        if matches!(self.screen, Screen::Profile | Screen::Parts) {
             return false;
         }
         if self.is_supplier() && matches!(self.screen, Screen::Admin | Screen::Finances) {
@@ -2665,6 +3748,13 @@ impl ShopApp {
         self.user.as_ref().map(|u| u.is_supplier()).unwrap_or(false)
     }
 
+    fn is_shareholder(&self) -> bool {
+        self.user
+            .as_ref()
+            .map(|u| u.is_shareholder())
+            .unwrap_or(false)
+    }
+
     fn can_chat(&self) -> bool {
         true
     }
@@ -2728,6 +3818,18 @@ impl ShopApp {
         self.order_phone.clear();
         self.admin_tab = 0;
         self.shop_reopen_input.clear();
+        self.shares_me = None;
+        self.shares_stats = None;
+        self.admin_shares = None;
+        self.share_amount.clear();
+        self.share_note.clear();
+        self.share_code.clear();
+        self.share_unit_input.clear();
+        self.share_total_input.clear();
+        self.share_dividend_holder = None;
+        self.share_dividend_amount.clear();
+        self.share_dividend_date.clear();
+        self.share_dividend_note.clear();
         self.create_menu = false;
         self.product_form_open = false;
         self.category_form_open = false;
@@ -2775,6 +3877,16 @@ impl ShopApp {
                 if let Some(t) = self.token.clone() {
                     fetch_summary(self.tx.clone(), t.clone());
                     fetch_expenses(self.tx.clone(), t);
+                }
+            }
+            Screen::Parts => {
+                if let Some(t) = self.token.clone() {
+                    if self.is_supplier() {
+                        fetch_admin_shares(self.tx.clone(), t);
+                    } else {
+                        fetch_shares_me(self.tx.clone(), t.clone());
+                        fetch_share_stats(self.tx.clone(), t);
+                    }
                 }
             }
             _ => {}
@@ -3693,6 +4805,57 @@ impl ShopApp {
 
                 ui.add_space(12.0);
 
+                // Parts de l'entreprise : achat ou espace actionnaire.
+                if u.is_shareholder() {
+                    card(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let (rect, _) =
+                                ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
+                            draw_icon(ui.painter(), Icon::Check, rect, BLUE, 2.5);
+                            ui.label(
+                                egui::RichText::new("Espace actionnaire actif")
+                                    .strong()
+                                    .color(BLUE),
+                            );
+                        });
+                        ui.label(
+                            egui::RichText::new(
+                                "Vous consultez vos parts, le capital et les bénéfices reçus.",
+                            )
+                            .color(MUTED)
+                            .size(12.0),
+                        );
+                        ui.add_space(10.0);
+                        if btn_danger(ui, "Quitter le rôle actionnaire").clicked() {
+                            if let Some(t) = self.token.clone() {
+                                leave_shareholder(self.tx.clone(), t);
+                            }
+                        }
+                    });
+                } else if !u.is_supplier() {
+                    card(ui, |ui| {
+                        ui.label(
+                            egui::RichText::new("Parts de l'entreprise")
+                                .strong()
+                                .color(TEXT),
+                        );
+                        ui.label(
+                            egui::RichText::new(
+                                "Investissez dans ShopTaBouffe ou ouvrez votre espace actionnaire avec votre code personnel.",
+                            )
+                            .color(MUTED)
+                            .size(12.0),
+                        );
+                        ui.add_space(10.0);
+                        if btn_primary(ui, "Voir les parts").clicked() {
+                            self.screen = Screen::Parts;
+                            self.on_screen_change();
+                        }
+                    });
+                }
+
+                ui.add_space(12.0);
+
                 // Infos
                 card(ui, |ui| {
                     ui.label(egui::RichText::new("Application").strong().color(TEXT));
@@ -4605,6 +5768,534 @@ impl ShopApp {
             });
     }
 
+    /* ------------------------------------------------------------- parts */
+
+    fn ui_parts(&mut self, ui: &mut egui::Ui) {
+        let supplier = self.is_supplier();
+        let shareholder = self.is_shareholder();
+        let title = if supplier {
+            "Actionnaires"
+        } else if shareholder {
+            "Mes parts"
+        } else {
+            "Parts de ShopTaBouffe"
+        };
+        let subtitle = if supplier {
+            "Capital, statistiques de l'entreprise et distribution des bénéfices."
+        } else if shareholder {
+            "Espace actionnaire en lecture seule : vos parts, le capital et vos bénéfices."
+        } else {
+            "Investissez dans l'entreprise, suivez sa valeur et recevez vos bénéfices."
+        };
+
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.label(egui::RichText::new(title).size(20.0).strong().color(TEXT));
+                ui.label(egui::RichText::new(subtitle).size(12.0).color(MUTED));
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if btn_ghost(ui, "Rafraîchir").clicked() {
+                    if let Some(t) = self.token.clone() {
+                        if supplier {
+                            fetch_admin_shares(self.tx.clone(), t);
+                        } else {
+                            fetch_shares_me(self.tx.clone(), t.clone());
+                            fetch_share_stats(self.tx.clone(), t);
+                        }
+                    }
+                }
+            });
+        });
+        ui.add_space(8.0);
+
+        egui::ScrollArea::vertical()
+            .id_salt("parts")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                if supplier {
+                    self.ui_parts_admin(ui);
+                } else {
+                    self.ui_parts_holder(ui, shareholder);
+                }
+                ui.add_space(24.0);
+            });
+    }
+
+    /// Vue client / actionnaire.
+    fn ui_parts_holder(&mut self, ui: &mut egui::Ui, is_holder: bool) {
+        let Some(me) = self.shares_me.clone() else {
+            card(ui, |ui| {
+                ui.label(egui::RichText::new("Chargement des parts...").color(MUTED));
+            });
+            return;
+        };
+        let cfg = me.config.clone();
+        let sh = me.shareholder.clone();
+        let pending = me.requests.iter().find(|r| r.status == "pending").cloned();
+        let sold_ratio = if cfg.total_shares > 0 {
+            cfg.sold_shares as f64 / cfg.total_shares as f64
+        } else {
+            0.0
+        };
+        let dividend_total: i64 = me.dividends.iter().map(|d| d.amount_cents).sum();
+
+        if is_holder {
+            let sh = sh.clone().unwrap_or_default();
+            let facts = vec![
+                (cents(cfg.unit_price_cents), "la part".to_string()),
+                (cents(sh.invested_cents), "investis".to_string()),
+                (cents(dividend_total), "de dividendes reçus".to_string()),
+            ];
+            share_hero(
+                ui,
+                "Portefeuille personnel",
+                &format!("{} part(s) de ShopTaBouffe", sh.shares),
+                &format!(
+                    "Vous détenez {} du capital de l'entreprise.",
+                    pct_label(sh.percentage)
+                ),
+                sh.percentage,
+                &pct_label(sh.percentage),
+                "du capital",
+                &facts,
+            );
+            ui.add_space(10.0);
+            share_code_card(
+                ui,
+                &sh.code,
+                "Conservez-le : il ouvre cet espace depuis votre compte.",
+            );
+            ui.add_space(10.0);
+            if let Some(stats) = self.shares_stats.clone() {
+                share_kpis(ui, &stats, false);
+                ui.add_space(10.0);
+                share_charts(ui, &stats);
+            }
+            ui.add_space(12.0);
+            section_title(ui, "Bénéfices reçus");
+            if me.dividends.is_empty() {
+                empty_state(
+                    ui,
+                    Icon::Wallet,
+                    "Aucun dividende",
+                    "Les bénéfices distribués par l'entreprise apparaîtront ici.",
+                );
+            } else {
+                for d in &me.dividends {
+                    dividend_row(ui, d);
+                    ui.add_space(6.0);
+                }
+            }
+            ui.add_space(12.0);
+            if btn_ghost(ui, "Quitter le rôle actionnaire").clicked() {
+                if let Some(t) = self.token.clone() {
+                    leave_shareholder(self.tx.clone(), t);
+                }
+            }
+        } else {
+            let facts = vec![
+                (cents(cfg.unit_price_cents), "la part".to_string()),
+                (
+                    format!("{}", cfg.remaining_shares),
+                    "part(s) disponible(s)".to_string(),
+                ),
+                (cents(cfg.capital_raised_cents), "déjà levés".to_string()),
+            ];
+            share_hero(
+                ui,
+                "Entreprise ShopTaBouffe",
+                "Devenez actionnaire",
+                "Chaque part représente une fraction du capital. Choisissez librement votre montant : il est converti en parts selon la valeur fixée par l'entreprise.",
+                sold_ratio,
+                &format!("{} %", (sold_ratio * 100.0).round() as i64),
+                &format!("{} / {} parts vendues", cfg.sold_shares, cfg.total_shares),
+                &facts,
+            );
+            ui.add_space(10.0);
+
+            // Demande d'achat
+            card(ui, |ui| {
+                ui.label(
+                    egui::RichText::new("Demander des parts")
+                        .size(14.0)
+                        .strong()
+                        .color(TEXT),
+                );
+                ui.add_space(6.0);
+                if let Some(p) = &pending {
+                    info_banner(
+                        ui,
+                        &format!(
+                            "Votre demande de {} part(s) ({}) est en attente de validation par le fournisseur.",
+                            p.shares,
+                            cents(p.amount_cents)
+                        ),
+                    );
+                } else {
+                    let amount = euros_to_cents(&self.share_amount);
+                    let shares = if cfg.unit_price_cents > 0 {
+                        amount / cfg.unit_price_cents
+                    } else {
+                        0
+                    };
+                    ui.label(egui::RichText::new("Montant à investir (€)").size(11.0).color(MUTED));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.share_amount)
+                            .hint_text("Ex. : 50,00")
+                            .desired_width(f32::INFINITY)
+                            .margin(egui::Margin::same(9)),
+                    );
+                    ui.label(
+                        egui::RichText::new(if shares > 0 {
+                            format!(
+                                "{} part(s) pour {}.",
+                                shares,
+                                cents(shares * cfg.unit_price_cents)
+                            )
+                        } else {
+                            format!("1 part = {}.", cents(cfg.unit_price_cents))
+                        })
+                        .size(10.0)
+                        .color(MUTED),
+                    );
+                    ui.add_space(4.0);
+                    ui.label(egui::RichText::new("Message (facultatif)").size(11.0).color(MUTED));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.share_note)
+                            .hint_text("Ex. : virement de mars")
+                            .desired_width(f32::INFINITY)
+                            .margin(egui::Margin::same(9)),
+                    );
+                    ui.add_space(8.0);
+                    let token = self.token.clone();
+                    let note = self.share_note.clone();
+                    ui.add_enabled_ui(shares >= 1 && token.is_some(), |ui| {
+                        if btn_primary(ui, "Envoyer la demande").clicked() {
+                            if let Some(t) = token.clone() {
+                                create_share_request(self.tx.clone(), t, amount, note.clone());
+                            }
+                            self.share_amount.clear();
+                            self.share_note.clear();
+                        }
+                    });
+                }
+            });
+            ui.add_space(10.0);
+
+            // Portefeuille
+            card(ui, |ui| {
+                ui.label(
+                    egui::RichText::new("Mon portefeuille")
+                        .size(14.0)
+                        .strong()
+                        .color(TEXT),
+                );
+                ui.add_space(6.0);
+                if let Some(sh) = &sh {
+                    holding_row(ui, "Parts détenues", &format!("{}", sh.shares));
+                    holding_row(ui, "Part du capital", &pct_label(sh.percentage));
+                    holding_row(ui, "Montant investi", &cents(sh.invested_cents));
+                    ui.add_space(8.0);
+                    share_code_card(ui, &sh.code, "");
+                    ui.add_space(8.0);
+                    let token = self.token.clone();
+                    let code = sh.code.clone();
+                    ui.add_enabled_ui(token.is_some(), |ui| {
+                        if btn_primary(ui, "Ouvrir mon espace actionnaire").clicked() {
+                            if let Some(t) = token.clone() {
+                                enter_shareholder(self.tx.clone(), t, code.clone());
+                            }
+                        }
+                    });
+                } else {
+                    ui.label(
+                        egui::RichText::new(
+                            "Vous n'avez pas encore de parts validées. Envoyez une demande : dès que le fournisseur confirme l'encaissement, votre portefeuille et votre code personnel apparaissent ici.",
+                        )
+                        .size(11.0)
+                        .color(MUTED),
+                    );
+                }
+                ui.add_space(10.0);
+                ui.label(
+                    egui::RichText::new("J'ai déjà un code actionnaire")
+                        .size(11.0)
+                        .color(MUTED),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.share_code)
+                        .hint_text("CODE-XXXXXX")
+                        .desired_width(f32::INFINITY)
+                        .margin(egui::Margin::same(9)),
+                );
+                ui.add_space(6.0);
+                let token = self.token.clone();
+                let code = self.share_code.trim().to_uppercase();
+                ui.add_enabled_ui(!code.is_empty() && token.is_some(), |ui| {
+                    if btn_ghost(ui, "Ouvrir l'espace").clicked() {
+                        if let Some(t) = token.clone() {
+                            enter_shareholder(self.tx.clone(), t, code.clone());
+                        }
+                    }
+                });
+            });
+            ui.add_space(12.0);
+
+            section_title(ui, "Mes demandes");
+            if me.requests.is_empty() {
+                empty_state(
+                    ui,
+                    Icon::Receipt,
+                    "Aucune demande",
+                    "Votre première demande de parts apparaîtra ici.",
+                );
+            } else {
+                let token = self.token.clone();
+                for r in &me.requests {
+                    share_request_row(ui, r, token.clone(), self.tx.clone());
+                    ui.add_space(6.0);
+                }
+            }
+        }
+    }
+
+    /// Vue fournisseur : capital, paramètres, demandes et porteurs.
+    fn ui_parts_admin(&mut self, ui: &mut egui::Ui) {
+        let Some(admin) = self.admin_shares.clone() else {
+            card(ui, |ui| {
+                ui.label(egui::RichText::new("Chargement du capital...").color(MUTED));
+            });
+            return;
+        };
+        let stats = admin.stats.clone();
+        let cfg = stats.config.clone();
+        let company = stats.company.clone();
+        let sold_ratio = if cfg.total_shares > 0 {
+            cfg.sold_shares as f64 / cfg.total_shares as f64
+        } else {
+            0.0
+        };
+        let pending: Vec<ShareRequest> = admin
+            .requests
+            .iter()
+            .filter(|r| r.status == "pending")
+            .cloned()
+            .collect();
+
+        let facts = vec![
+            (cents(cfg.unit_price_cents), "la part".to_string()),
+            (
+                format!("{}", admin.holders.len()),
+                "actionnaire(s)".to_string(),
+            ),
+            (
+                cents(company.dividends_cents.unwrap_or(0)),
+                "de dividendes versés".to_string(),
+            ),
+        ];
+        share_hero(
+            ui,
+            "Capital de ShopTaBouffe",
+            &format!("{} levés", cents(cfg.capital_raised_cents)),
+            &format!(
+                "{} part(s) vendue(s) sur {}. {} demande(s) en attente de validation.",
+                cfg.sold_shares,
+                cfg.total_shares,
+                pending.len()
+            ),
+            sold_ratio,
+            &format!("{} %", (sold_ratio * 100.0).round() as i64),
+            &format!("{} / {} parts", cfg.sold_shares, cfg.total_shares),
+            &facts,
+        );
+        ui.add_space(10.0);
+        share_kpis(ui, &stats, true);
+        ui.add_space(10.0);
+        share_charts(ui, &stats);
+
+        // Paramètres du capital
+        ui.add_space(12.0);
+        section_title(ui, "Paramètres du capital");
+        card(ui, |ui| {
+            if self.share_unit_input.is_empty() {
+                self.share_unit_input =
+                    format!("{:.2}", cfg.unit_price_cents as f64 / 100.0).replace('.', ",");
+            }
+            if self.share_total_input.is_empty() {
+                self.share_total_input = cfg.total_shares.to_string();
+            }
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(
+                        egui::RichText::new("Valeur d'une part (€)")
+                            .size(11.0)
+                            .color(MUTED),
+                    );
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.share_unit_input)
+                            .desired_width(120.0)
+                            .margin(egui::Margin::same(9)),
+                    );
+                });
+                ui.vertical(|ui| {
+                    ui.label(egui::RichText::new("Parts au total").size(11.0).color(MUTED));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.share_total_input)
+                            .desired_width(100.0)
+                            .margin(egui::Margin::same(9)),
+                    );
+                });
+            });
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} part(s) déjà vendue(s) : le total ne peut pas être inférieur.",
+                    cfg.sold_shares
+                ))
+                .size(10.0)
+                .color(MUTED),
+            );
+            ui.add_space(8.0);
+            let unit = euros_to_cents(&self.share_unit_input);
+            let total = self.share_total_input.trim().parse::<i64>().ok();
+            let token = self.token.clone();
+            ui.add_enabled_ui(
+                unit >= 1 && total.unwrap_or(0) >= cfg.sold_shares && total.unwrap_or(0) >= 1 && token.is_some(),
+                |ui| {
+                    if btn_primary(ui, "Enregistrer").clicked() {
+                        if let Some(t) = token.clone() {
+                            update_share_config(self.tx.clone(), t, Some(unit), total);
+                        }
+                    }
+                },
+            );
+        });
+
+        // Demandes en attente
+        ui.add_space(12.0);
+        section_title(ui, "Demandes en attente");
+        if pending.is_empty() {
+            empty_state(
+                ui,
+                Icon::Check,
+                "Aucune demande en attente",
+                "Les nouvelles demandes d'achat de parts arriveront ici.",
+            );
+        } else {
+            let token = self.token.clone();
+            for r in &pending {
+                pending_request_row(ui, r, token.clone(), self.tx.clone());
+                ui.add_space(6.0);
+            }
+        }
+
+        // Actionnaires
+        ui.add_space(12.0);
+        section_title(ui, "Actionnaires");
+        if admin.holders.is_empty() {
+            empty_state(
+                ui,
+                Icon::Wallet,
+                "Aucun actionnaire",
+                "Validez une demande pour créer le premier portefeuille.",
+            );
+        } else {
+            for h in &admin.holders {
+                if holder_row(ui, h) {
+                    self.share_dividend_holder = Some(h.clone());
+                    self.share_dividend_amount.clear();
+                    self.share_dividend_date = today_iso();
+                    self.share_dividend_note.clear();
+                }
+                ui.add_space(6.0);
+            }
+        }
+    }
+
+    /// Modale de versement d'un dividende à un actionnaire.
+    fn draw_dividend_modal(&mut self, ctx: &egui::Context) {
+        let Some(holder) = self.share_dividend_holder.clone() else {
+            return;
+        };
+        let mut close = false;
+        egui::Window::new("Verser un dividende")
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                ui.set_max_width(360.0);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} · {} part(s) · {} du capital · {} déjà versés",
+                        holder.user_name.clone().unwrap_or_else(|| "Actionnaire".into()),
+                        holder.shares,
+                        pct_label(holder.percentage),
+                        cents(holder.dividends_cents)
+                    ))
+                    .size(11.0)
+                    .color(MUTED),
+                );
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Montant (€) *").size(11.0).color(MUTED));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.share_dividend_amount)
+                        .hint_text("Ex. : 12,50")
+                        .desired_width(f32::INFINITY)
+                        .margin(egui::Margin::same(9)),
+                );
+                let amount = euros_to_cents(&self.share_dividend_amount);
+                ui.label(
+                    egui::RichText::new(if amount > 0 {
+                        cents(amount)
+                    } else {
+                        "Ex. : 12,50".to_string()
+                    })
+                    .size(10.0)
+                    .color(MUTED),
+                );
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new("Date (AAAA-MM-JJ)").size(11.0).color(MUTED));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.share_dividend_date)
+                        .desired_width(f32::INFINITY)
+                        .margin(egui::Margin::same(9)),
+                );
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new("Note (facultatif)").size(11.0).color(MUTED));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.share_dividend_note)
+                        .desired_width(f32::INFINITY)
+                        .margin(egui::Margin::same(9)),
+                );
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    let token = self.token.clone();
+                    let date = self.share_dividend_date.clone();
+                    let note = self.share_dividend_note.clone();
+                    ui.add_enabled_ui(amount > 0 && token.is_some(), |ui| {
+                        if btn_primary(ui, "Verser").clicked() {
+                            if let Some(t) = token.clone() {
+                                create_dividend(
+                                    self.tx.clone(),
+                                    t,
+                                    holder.id,
+                                    amount,
+                                    Some(date.clone()),
+                                    note.clone(),
+                                );
+                            }
+                            close = true;
+                        }
+                    });
+                    if btn_ghost(ui, "Annuler").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        if close {
+            self.share_dividend_holder = None;
+        }
+    }
+
     /* ------------------------------------------------------------- chat */
 
     fn ui_chat(&mut self, ui: &mut egui::Ui) {
@@ -4883,6 +6574,7 @@ impl eframe::App for ShopApp {
                     }
                     self.account_email = u.email.clone().unwrap_or_default();
                     self.account_phone = u.phone.clone().unwrap_or_default();
+                    let is_shareholder = u.is_shareholder();
                     self.user = Some(u);
                     self.token = Some(t.clone());
                     self.busy = false;
@@ -4890,13 +6582,22 @@ impl eframe::App for ShopApp {
                     self.twofa_login_code.clear();
                     self.twofa_login_recovery.clear();
                     self.forgot_modal = false;
-                    self.screen = Screen::Boutique;
+                    self.screen = if is_shareholder {
+                        Screen::Parts
+                    } else {
+                        Screen::Boutique
+                    };
                     self.set_notice("Connecté");
                     fetch_shop_status(self.tx.clone(), Some(t.clone()));
                     fetch_products(self.tx.clone(), self.token.clone());
                     fetch_catégories(self.tx.clone(), self.token.clone());
-                    fetch_account(self.tx.clone(), t);
-                    self.reload_orders();
+                    fetch_account(self.tx.clone(), t.clone());
+                    if is_shareholder {
+                        fetch_shares_me(self.tx.clone(), t.clone());
+                        fetch_share_stats(self.tx.clone(), t);
+                    } else {
+                        self.reload_orders();
+                    }
                     self.last_poll = Some(Instant::now());
                 }
                 Msg::LoginErr(e) => {
@@ -4971,16 +6672,26 @@ impl eframe::App for ShopApp {
                 }
                 Msg::RoleUpdated(u) => {
                     let now_supplier = u.is_supplier();
+                    let now_shareholder = u.is_shareholder();
                     self.account_email = u.email.clone().unwrap_or_default();
                     self.account_phone = u.phone.clone().unwrap_or_default();
                     self.user = Some(u);
-                    self.screen = Screen::Profile;
                     if now_supplier {
+                        self.screen = Screen::Profile;
                         self.admin_tab = 0;
                         self.set_notice("Mode fournisseur activé");
                         fetch_products(self.tx.clone(), self.token.clone());
                         fetch_catégories(self.tx.clone(), self.token.clone());
                         self.reload_orders();
+                    } else if now_shareholder {
+                        self.screen = Screen::Parts;
+                        self.shares_me = None;
+                        self.shares_stats = None;
+                        self.set_notice("Espace actionnaire ouvert");
+                        if let Some(t) = self.token.clone() {
+                            fetch_shares_me(self.tx.clone(), t.clone());
+                            fetch_share_stats(self.tx.clone(), t);
+                        }
                     } else {
                         self.set_notice("Mode fournisseur désactivé");
                         self.conversations.clear();
@@ -4988,7 +6699,13 @@ impl eframe::App for ShopApp {
                         self.chat_messages.clear();
                         self.summary = None;
                         self.expenses.clear();
-                        if matches!(self.screen, Screen::Admin | Screen::Finances | Screen::Chat) {
+                        self.shares_me = None;
+                        self.shares_stats = None;
+                        self.admin_shares = None;
+                        if matches!(
+                            self.screen,
+                            Screen::Admin | Screen::Finances | Screen::Chat | Screen::Parts
+                        ) {
                             self.screen = Screen::Profile;
                         }
                     }
@@ -5067,6 +6784,9 @@ impl eframe::App for ShopApp {
                 Msg::Orders(o) => self.orders = o,
                 Msg::Summary(s) => self.summary = Some(s),
                 Msg::Expenses(e) => self.expenses = e,
+                Msg::Shares(m) => self.shares_me = Some(m),
+                Msg::ShareStats(s) => self.shares_stats = Some(s),
+                Msg::AdminShares(a) => self.admin_shares = Some(a),
                 Msg::Catégories(c) => self.catégories = c,
                 Msg::Conversations(c) => self.conversations = c,
                 Msg::Messages(id, msgs) => {
@@ -5168,6 +6888,16 @@ impl eframe::App for ShopApp {
                             fetch_expenses(self.tx.clone(), t);
                         }
                     }
+                    Screen::Parts => {
+                        if let Some(t) = self.token.clone() {
+                            if self.is_supplier() {
+                                fetch_admin_shares(self.tx.clone(), t);
+                            } else {
+                                fetch_shares_me(self.tx.clone(), t.clone());
+                                fetch_share_stats(self.tx.clone(), t);
+                            }
+                        }
+                    }
                     _ => {}
                 }
                 self.last_poll = Some(Instant::now());
@@ -5247,6 +6977,24 @@ impl eframe::App for ShopApp {
                                     ui.label(
                                         egui::RichText::new("Fournisseur")
                                             .color(ORANGE)
+                                            .strong()
+                                            .size(11.0),
+                                    );
+                                });
+                        } else if u.is_shareholder() {
+                            egui::Frame::new()
+                                .fill(alpha(BLUE, 36))
+                                .corner_radius(egui::CornerRadius::same(200))
+                                .inner_margin(egui::Margin {
+                                    left: 9,
+                                    right: 9,
+                                    top: 2,
+                                    bottom: 2,
+                                })
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        egui::RichText::new("Actionnaire")
+                                            .color(BLUE)
                                             .strong()
                                             .size(11.0),
                                     );
@@ -5372,22 +7120,31 @@ impl eframe::App for ShopApp {
         // ---- navigation inferieure ----
         if self.user.is_some() {
             let supplier = self.is_supplier();
+            let shareholder = self.is_shareholder();
             let can_chat = self.can_chat();
             let cart_qty = self.cart_qty();
             let current = self.screen;
 
-            let mut items: Vec<(Icon, &'static str, Screen)> =
-                vec![(Icon::Store, "Boutique", Screen::Boutique)];
-            if !supplier {
-                items.push((Icon::Cart, "Panier", Screen::Cart));
-            }
-            items.push((Icon::Receipt, "Commandes", Screen::Orders));
-            if can_chat {
-                items.push((Icon::Chat, "Messages", Screen::Chat));
-            }
-            if supplier {
-                items.push((Icon::Box, "Produits", Screen::Admin));
-                items.push((Icon::Wallet, "Finances", Screen::Finances));
+            let mut items: Vec<(Icon, &'static str, Screen)> = Vec::new();
+            if shareholder {
+                // Actionnaire : lecture seule de ses parts et de son profil.
+                items.push((Icon::Wallet, "Mes parts", Screen::Parts));
+            } else {
+                items.push((Icon::Store, "Boutique", Screen::Boutique));
+                if !supplier {
+                    items.push((Icon::Cart, "Panier", Screen::Cart));
+                }
+                items.push((Icon::Receipt, "Commandes", Screen::Orders));
+                if can_chat {
+                    items.push((Icon::Chat, "Messages", Screen::Chat));
+                }
+                if supplier {
+                    items.push((Icon::Box, "Produits", Screen::Admin));
+                    items.push((Icon::Wallet, "Finances", Screen::Finances));
+                    items.push((Icon::Wallet, "Actionnaires", Screen::Parts));
+                } else {
+                    items.push((Icon::Wallet, "Parts", Screen::Parts));
+                }
             }
             items.push((Icon::Person, "Profil", Screen::Profile));
 
@@ -5492,6 +7249,7 @@ impl eframe::App for ShopApp {
                         Screen::Profile => self.ui_profile(ui),
                         Screen::Admin => self.ui_admin(ui),
                         Screen::Finances => self.ui_finances(ui),
+                        Screen::Parts => self.ui_parts(ui),
                         Screen::Chat => self.ui_chat(ui),
                     });
             });
@@ -5515,6 +7273,11 @@ impl eframe::App for ShopApp {
         // Gestion du compte : modale bloquante ouverte depuis le profil.
         if self.account_modal {
             self.draw_account_modal(ctx);
+        }
+
+        // Versement d'un dividende depuis l'espace fournisseur.
+        if self.share_dividend_holder.is_some() {
+            self.draw_dividend_modal(ctx);
         }
 
         // Connexion : mot de passe oublié et challenge 2FA (pas d'OAuth ici).

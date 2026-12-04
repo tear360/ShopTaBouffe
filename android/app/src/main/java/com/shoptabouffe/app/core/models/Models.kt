@@ -13,6 +13,7 @@ data class User(
     val createdAt: String? = null,
 ) {
     val isSupplier: Boolean get() = role == "supplier"
+    val isShareholder: Boolean get() = role == "shareholder"
 }
 
 /** GET /api/account : profil enrichi (téléphone, mot de passe, identités liées). */
@@ -342,3 +343,132 @@ data class ShopStatus(
 
 /** POST /api/shop/close — instant de réouverture au format ISO 8601. */
 data class CloseShopBody(val reopensAt: String)
+
+/* ---------------------------------------------------- parts / actionnaires */
+
+/** GET /api/shares/config — valeur d'une part et état du capital. */
+data class ShareConfig(
+    val unitPriceCents: Int = 1000,
+    val totalShares: Int = 100,
+    val soldShares: Int = 0,
+    val remainingShares: Int = 0,
+    val capitalRaisedCents: Int = 0,
+    val companyValueCents: Int = 0,
+)
+
+/** Porteur de parts (GET /api/shares/me, admin). */
+data class Shareholder(
+    val id: Long = 0,
+    val code: String = "",
+    val shares: Int = 0,
+    val investedCents: Int = 0,
+    val percentage: Double = 0.0,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
+    val userId: Long = 0,
+    val userName: String? = null,
+    val userEmail: String? = null,
+    val dividendsCents: Int = 0,
+)
+
+/** Demande d'achat de parts (client) ou ligne de validation (fournisseur). */
+data class ShareRequest(
+    val id: Long = 0,
+    val amountCents: Int = 0,
+    val shares: Int = 0,
+    val unitPriceCents: Int = 0,
+    val status: String = "pending",
+    val note: String? = null,
+    val createdAt: String? = null,
+    val decidedAt: String? = null,
+    val userName: String? = null,
+    val userEmail: String? = null,
+    val userId: Long = 0,
+)
+
+data class Dividend(
+    val id: Long = 0,
+    val amountCents: Int = 0,
+    val date: String? = null,
+    val note: String? = null,
+    val createdAt: String? = null,
+)
+
+/** GET /api/shares/me — portefeuille, demandes et dividendes du compte. */
+data class SharesMe(
+    val config: ShareConfig = ShareConfig(),
+    val shareholder: Shareholder? = null,
+    val requests: List<ShareRequest> = emptyList(),
+    val dividends: List<Dividend> = emptyList(),
+)
+
+/** Statistiques de l'entreprise (les champs financiers sont réservés au fournisseur). */
+data class CompanyShareStats(
+    val revenueCents: Int = 0,
+    val orders: Int = 0,
+    val products: Int = 0,
+    val categories: Int = 0,
+    val shareholders: Int = 0,
+    val pendingRequests: Int = 0,
+    val avgOrderCents: Int = 0,
+    val capitalRaisedCents: Int = 0,
+    val companyValueCents: Int = 0,
+    val expensesCents: Int? = null,
+    val dividendsCents: Int? = null,
+    val netCents: Int? = null,
+)
+
+data class DailyPoint(val date: String = "", val revenueCents: Int = 0, val orders: Int = 0)
+
+data class MonthlyPoint(val month: String = "", val revenueCents: Int = 0, val orders: Int = 0)
+
+data class TopProductShare(
+    val name: String = "",
+    val units: Int = 0,
+    val revenueCents: Int = 0,
+    val marginCents: Int? = null,
+)
+
+/** GET /api/shares/stats et /api/shares/admin/stats. */
+data class ShareStats(
+    val config: ShareConfig = ShareConfig(),
+    val company: CompanyShareStats = CompanyShareStats(),
+    val daily: List<DailyPoint> = emptyList(),
+    val monthly: List<MonthlyPoint> = emptyList(),
+    val topProducts: List<TopProductShare> = emptyList(),
+    val shareholders: List<Shareholder> = emptyList(),
+    val pendingRequests: Int = 0,
+)
+
+data class AdminShareRequestsResponse(
+    val requests: List<ShareRequest> = emptyList(),
+    val config: ShareConfig = ShareConfig(),
+)
+
+data class AdminShareholdersResponse(
+    val shareholders: List<Shareholder> = emptyList(),
+    val config: ShareConfig = ShareConfig(),
+)
+
+data class ShareApproveResponse(
+    val request: ShareRequest? = null,
+    val shareholder: Shareholder? = null,
+    val config: ShareConfig = ShareConfig(),
+)
+
+/** POST /api/shares/requests — demande créée + état du capital. */
+data class ShareRequestResponse(
+    val request: ShareRequest? = null,
+    val config: ShareConfig = ShareConfig(),
+)
+
+/** POST /api/shares/enter — le rôle du compte devient « shareholder ». */
+data class ShareEnterResponse(val user: User? = null, val shareholder: Shareholder? = null)
+
+data class ShareRequestBody(val amountCents: Int, val note: String? = null)
+
+data class DividendBody(val amountCents: Int, val date: String? = null, val note: String? = null)
+
+/** PATCH /api/shares/admin/config — les deux champs sont optionnels. */
+data class ShareConfigBody(val unitPriceCents: Int? = null, val totalShares: Int? = null)
+
