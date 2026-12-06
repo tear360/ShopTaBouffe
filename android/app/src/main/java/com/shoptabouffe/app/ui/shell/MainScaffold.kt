@@ -82,12 +82,12 @@ fun MainScaffold(user: User, vm: MainViewModel) {
     val cartLines by Cart.lines.collectAsStateWithLifecycle()
     val cartCount = cartLines.sumOf { it.qty }
 
-    // Un actionnaire ne gère pas la boutique : il ne voit que ses parts et son profil.
-    // Un vendeur ne commande pas : Panier et Commandes sont masqués côté client.
+    // Les parts ne sont pas dans la barre de navigation : elles s'ouvrent depuis
+    // le profil via le bouton « Parts ». Un actionnaire ne voit que son profil
+    // dans la barre ; un vendeur ne commande pas (Panier et Commandes masqués).
     val tabs = remember(user.role) {
         if (user.isShareholder) {
             listOf(
-                TabSpec(Routes.PARTS, "Mes parts", Icons.Outlined.PieChart),
                 TabSpec(Routes.PROFILE, "Profil", Icons.Outlined.Person),
             )
         } else {
@@ -103,17 +103,15 @@ fun MainScaffold(user: User, vm: MainViewModel) {
                 if (user.isSupplier) {
                     TabSpec(Routes.FINANCES, "Finances", Icons.Outlined.AccountBalanceWallet)
                 } else null,
-                if (user.isSupplier) {
-                    TabSpec(Routes.PARTS, "Actionnaires", Icons.Outlined.PieChart)
-                } else {
-                    TabSpec(Routes.PARTS, "Parts", Icons.Outlined.PieChart)
-                },
                 TabSpec(Routes.PROFILE, "Profil", Icons.Outlined.Person),
             )
         }
     }
 
-    val showBottomBar = currentRoute != null && tabs.any { it.route == currentRoute }
+    // La barre reste visible sur l'écran Parts pour pouvoir revenir au profil,
+    // mais aucune entrée « Parts » n'y figure.
+    val showBottomBar = currentRoute != null &&
+        (currentRoute == Routes.PARTS || tabs.any { it.route == currentRoute })
 
     Scaffold(
         bottomBar = {
@@ -227,7 +225,13 @@ fun MainScaffold(user: User, vm: MainViewModel) {
             }
 
             composable(Routes.PROFILE) {
-                ProfileScreen(user = user, vm = vm)
+                ProfileScreen(
+                    user = user,
+                    vm = vm,
+                    onOpenParts = {
+                        nav.navigate(Routes.PARTS) { launchSingleTop = true }
+                    },
+                )
             }
         }
     }

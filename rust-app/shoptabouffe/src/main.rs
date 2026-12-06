@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const API_BASE: &str = "https://chorizo.dpdns.org/api";
-const APP_VERSION: &str = "1.0.18";
+const APP_VERSION: &str = "1.0.19";
 
 /* ------------------------------------------------------- palette (Theme.kt) */
 
@@ -4805,54 +4805,38 @@ impl ShopApp {
 
                 ui.add_space(12.0);
 
-                // Parts de l'entreprise : achat ou espace actionnaire.
-                if u.is_shareholder() {
-                    card(ui, |ui| {
-                        ui.horizontal(|ui| {
-                            let (rect, _) =
-                                ui.allocate_exact_size(egui::vec2(22.0, 22.0), egui::Sense::hover());
-                            draw_icon(ui.painter(), Icon::Check, rect, BLUE, 2.5);
-                            ui.label(
-                                egui::RichText::new("Espace actionnaire actif")
-                                    .strong()
-                                    .color(BLUE),
-                            );
-                        });
-                        ui.label(
-                            egui::RichText::new(
-                                "Vous consultez vos parts, le capital et les bénéfices reçus.",
-                            )
-                            .color(MUTED)
-                            .size(12.0),
-                        );
-                        ui.add_space(10.0);
+                // Parts de l'entreprise : accès depuis le profil (pas dans la nav).
+                card(ui, |ui| {
+                    let heading = if u.is_shareholder() {
+                        "Mes parts"
+                    } else if u.is_supplier() {
+                        "Actionnaires"
+                    } else {
+                        "Parts de l'entreprise"
+                    };
+                    ui.label(egui::RichText::new(heading).strong().color(TEXT));
+                    let description = if u.is_shareholder() {
+                        "Consultez votre portefeuille, le capital et les bénéfices reçus."
+                    } else if u.is_supplier() {
+                        "Suivez le capital, validez les demandes et versez les dividendes."
+                    } else {
+                        "Investissez dans ShopTaBouffe ou ouvrez votre espace actionnaire avec votre code personnel."
+                    };
+                    ui.label(egui::RichText::new(description).color(MUTED).size(12.0));
+                    ui.add_space(10.0);
+                    if btn_primary(ui, "Parts").clicked() {
+                        self.screen = Screen::Parts;
+                        self.on_screen_change();
+                    }
+                    if u.is_shareholder() {
+                        ui.add_space(8.0);
                         if btn_danger(ui, "Quitter le rôle actionnaire").clicked() {
                             if let Some(t) = self.token.clone() {
                                 leave_shareholder(self.tx.clone(), t);
                             }
                         }
-                    });
-                } else if !u.is_supplier() {
-                    card(ui, |ui| {
-                        ui.label(
-                            egui::RichText::new("Parts de l'entreprise")
-                                .strong()
-                                .color(TEXT),
-                        );
-                        ui.label(
-                            egui::RichText::new(
-                                "Investissez dans ShopTaBouffe ou ouvrez votre espace actionnaire avec votre code personnel.",
-                            )
-                            .color(MUTED)
-                            .size(12.0),
-                        );
-                        ui.add_space(10.0);
-                        if btn_primary(ui, "Voir les parts").clicked() {
-                            self.screen = Screen::Parts;
-                            self.on_screen_change();
-                        }
-                    });
-                }
+                    }
+                });
 
                 ui.add_space(12.0);
 
@@ -7125,10 +7109,11 @@ impl eframe::App for ShopApp {
             let cart_qty = self.cart_qty();
             let current = self.screen;
 
+            // Les parts ne sont pas dans la barre de navigation : elles s'ouvrent
+            // depuis le profil via le bouton « Parts ».
             let mut items: Vec<(Icon, &'static str, Screen)> = Vec::new();
             if shareholder {
-                // Actionnaire : lecture seule de ses parts et de son profil.
-                items.push((Icon::Wallet, "Mes parts", Screen::Parts));
+                // Actionnaire : lecture seule, barre réduite au profil.
             } else {
                 items.push((Icon::Store, "Boutique", Screen::Boutique));
                 if !supplier {
@@ -7141,9 +7126,6 @@ impl eframe::App for ShopApp {
                 if supplier {
                     items.push((Icon::Box, "Produits", Screen::Admin));
                     items.push((Icon::Wallet, "Finances", Screen::Finances));
-                    items.push((Icon::Wallet, "Actionnaires", Screen::Parts));
-                } else {
-                    items.push((Icon::Wallet, "Parts", Screen::Parts));
                 }
             }
             items.push((Icon::Person, "Profil", Screen::Profile));

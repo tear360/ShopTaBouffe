@@ -98,7 +98,7 @@ import com.shoptabouffe.app.ui.components.SectionHeader
 import kotlinx.coroutines.launch
 
 @Composable
-fun ProfileScreen(user: User, vm: MainViewModel) {
+fun ProfileScreen(user: User, vm: MainViewModel, onOpenParts: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -216,6 +216,16 @@ fun ProfileScreen(user: User, vm: MainViewModel) {
                         enabled = !upgradeActive,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Gérer le compte") }
+                }
+
+                item { SectionHeader(title = "Parts de l'entreprise") }
+
+                item {
+                    PrimaryButton(
+                        text = "Parts",
+                        onClick = onOpenParts,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 if (!user.isShareholder) {

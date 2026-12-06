@@ -620,9 +620,10 @@ function roleLabel() {
 }
 
 function navItems() {
+  // Les parts ne sont pas dans la barre de navigation : elles s'ouvrent
+  // depuis le profil via le bouton « Parts ».
   if (isShareholder()) {
     return [
-      { id: 'parts', label: 'Mes parts', icon: ICONS.chart },
       { id: 'profile', label: 'Profil', icon: ICONS.person },
     ];
   }
@@ -632,11 +633,9 @@ function navItems() {
   if (isSupplier()) {
     items.push({ id: 'admin', label: 'Produits', icon: ICONS.box });
     items.push({ id: 'finances', label: 'Finances', icon: ICONS.wallet });
-    items.push({ id: 'sharesAdmin', label: 'Actionnaires', icon: ICONS.chart });
   } else {
     items.push({ id: 'cart', label: 'Panier', icon: ICONS.cart, badge: cartCount() });
     items.push({ id: 'orders', label: 'Commandes', icon: ICONS.receipt });
-    items.push({ id: 'parts', label: 'Parts', icon: ICONS.chart });
   }
   items.push({ id: 'profile', label: 'Profil', icon: ICONS.person });
   return items;
@@ -669,7 +668,7 @@ function shell() {
   </header>
   <main><div class="page">${mainView()}</div></main>
   <nav class="nav" aria-label="Navigation principale">
-    <div class="nav-brand" data-action="go" data-view="${isShareholder() ? 'parts' : 'gallery'}" role="link" tabindex="0" aria-label="${isShareholder() ? 'Mes parts' : 'Boutique'}">
+    <div class="nav-brand" data-action="go" data-view="${isShareholder() ? 'profile' : 'gallery'}" role="link" tabindex="0" aria-label="${isShareholder() ? 'Profil' : 'Boutique'}">
       <span class="logo">${ICONS.bag}</span>
       <span class="nm">ShopTaBouffe</span>
     </div>
@@ -1392,14 +1391,14 @@ function viewProfile() {
   </div>
 
   <div class="panel">
-    <h3>${holder ? 'Mes parts' : 'Parts de l’entreprise'}</h3>
+    <h3>${holder ? 'Mes parts' : supplier ? 'Actionnaires' : 'Parts de l’entreprise'}</h3>
     <div class="setting-row">
       <span class="ic">${ICONS.chart}</span>
       <div class="info">
-        <div class="t">${holder ? 'Espace actionnaire' : 'Devenir actionnaire'}</div>
-        <div class="s">${holder ? 'Consultez votre portefeuille, le capital et les bénéfices reçus.' : 'Achetez une part de ShopTaBouffe et suivez les statistiques de l’entreprise.'}</div>
+        <div class="t">${holder ? 'Espace actionnaire' : supplier ? 'Capital et actionnaires' : 'Devenir actionnaire'}</div>
+        <div class="s">${holder ? 'Consultez votre portefeuille, le capital et les bénéfices reçus.' : supplier ? 'Suivez le capital, validez les demandes et versez les dividendes.' : 'Achetez une part de ShopTaBouffe et suivez les statistiques de l’entreprise.'}</div>
       </div>
-      <button class="btn btn-ghost btn-sm" data-action="go" data-view="parts">${holder ? 'Ouvrir' : 'Découvrir'}</button>
+      <button class="btn btn-ghost btn-sm" data-action="go" data-view="parts">Parts</button>
     </div>
     ${holder ? `
     <div class="setting-row">
@@ -2827,6 +2826,11 @@ async function loadFinances() {
 }
 
 async function loadParts() {
+  // Le fournisseur gère les actionnaires : la page Parts affiche son espace admin.
+  if (isSupplier()) {
+    await loadShareAdmin();
+    return;
+  }
   try {
     const [me, stats] = await Promise.all([
       api('/shares/me'),

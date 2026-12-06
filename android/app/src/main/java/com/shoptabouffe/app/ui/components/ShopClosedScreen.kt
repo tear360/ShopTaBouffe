@@ -41,6 +41,7 @@ import com.shoptabouffe.app.core.models.ShopStatus
 import com.shoptabouffe.app.core.toLocalDateTimeLabel
 import com.shoptabouffe.app.ui.screens.admin.AdminScreen
 import com.shoptabouffe.app.ui.screens.profile.ProfileScreen
+import com.shoptabouffe.app.ui.screens.shares.SharesScreen
 import com.shoptabouffe.app.ui.theme.AppBackgroundGradient
 import com.shoptabouffe.app.ui.theme.GlassBorder
 import com.shoptabouffe.app.ui.theme.GlassSurfaceStrong
@@ -81,12 +82,20 @@ fun ShopClosedGate(content: @Composable () -> Unit) {
 
     var showProfile by remember { mutableStateOf(false) }
     var showAdmin by remember { mutableStateOf(false) }
+    var showParts by remember { mutableStateOf(false) }
 
     when {
+        showParts && user != null -> {
+            val mainVm: MainViewModel = viewModel()
+            AuthorizedScreenFrame(onBack = { showParts = false }) {
+                SharesScreen(user = user, onUserChanged = mainVm::updateUser)
+            }
+        }
+
         showProfile && user != null -> {
             val mainVm: MainViewModel = viewModel()
             AuthorizedScreenFrame(onBack = { showProfile = false }) {
-                ProfileScreen(user = user, vm = mainVm)
+                ProfileScreen(user = user, vm = mainVm, onOpenParts = { showParts = true })
             }
         }
 
